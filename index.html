@@ -14,7 +14,7 @@
   *{box-sizing:border-box; margin:0; padding:0;}
   html,body{height:100%; overflow:hidden; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text);}
   #app{display:flex; height:100%;}
-  #canvasWrap{flex:1; position:relative; overflow:hidden; cursor:grab;
+  #canvasWrap{flex:1; position:relative; overflow:hidden; cursor:grab; touch-action:none;
     background:radial-gradient(ellipse at 50% 40%, #16203a 0%, #0f1420 70%);}
   #canvasWrap.panning{cursor:grabbing;}
   #canvasWrap.connecting{cursor:crosshair;}
@@ -102,6 +102,23 @@
     border-radius:8px; padding:8px 14px; font-size:12.5px; opacity:0; transition:opacity .3s; z-index:20;
   }
   #toast.show{opacity:1;}
+  #panelClose{display:none;}
+  @media (max-width:700px){
+    #app{flex-direction:column;}
+    #panel{position:fixed; left:0; right:0; bottom:0; width:100%; max-height:62vh;
+      border-left:none; border-top:1px solid var(--line); border-radius:14px 14px 0 0;
+      transform:translateY(105%); transition:transform .25s; z-index:30;
+      box-shadow:0 -4px 20px rgba(0,0,0,.5);}
+    #panel.open{transform:translateY(0);}
+    #panelClose{display:block; position:absolute; top:10px; right:10px;}
+    #toolbar{gap:5px;}
+    #toolbar .group{padding:4px; gap:4px;}
+    button{padding:5px 8px; font-size:11.5px;}
+    #brand{font-size:11.5px; padding:4px 6px;}
+    #search{width:100px;}
+    #emptyHint{display:none;}
+    .node{width:190px;}
+  }
 </style>
 </head>
 <body>
@@ -155,6 +172,7 @@
   </div>
   <div id="panel">
     <h2>Panel</h2>
+    <button id="panelClose" onclick="$('panel').classList.remove('open')">✕ Cerrar</button>
     <div class="hint">Selecciona un nodo para editarlo. Doble clic sobre un nodo también lo selecciona. Usa "Conectar" para unir dos nodos (clic en el origen y luego en el destino).</div>
     <div id="multiInfo" class="hint" style="display:none; color:#4fd08a;"></div>
     <div id="editor" style="display:none; flex-direction:column; gap:12px;">
@@ -379,6 +397,12 @@ function render(){
   });
   applyTransform();
   updatePositions();
+  // en celular el panel es una hoja inferior: se abre al seleccionar
+  const panel=$('panel');
+  if (window.innerWidth<=700){
+    if (state.selected || state.multi.length) panel.classList.add('open');
+    else panel.classList.remove('open');
+  }
   refreshPanel();
 }
 function applyTransform(){
@@ -491,6 +515,35 @@ window.addEventListener('keydown', ev=>{
   else if (ev.key==='Escape'){ state.multi=[]; state.selected=null; render(); }
 });
 
+/* ---------- táctil: pellizco para zoom ---------- */
+const ptrs = new Map();
+let pinchDist = null;
+wrap.addEventListener('pointerdown', ev=>{
+  ptrs.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+  if (ptrs.size===2){ pinchDist = null; }
+});
+wrap.addEventListener('pointermove', ev=>{
+  if (!ptrs.has(ev.pointerId)) return;
+  ptrs.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+  if (ptrs.size===2){
+    const [p1,p2] = [...ptrs.values()];
+    const d = Math.hypot(p2.x-p1.x, p2.y-p1.y);
+    if (pinchDist){
+      const factor = d/pinchDist;
+      const newZoom = Math.min(2.5, Math.max(.3, state.zoom*factor));
+      const r = wrap.getBoundingClientRect();
+      const mx=(p1.x+p2.x)/2-r.left, my=(p1.y+p2.y)/2-r.top;
+      state.pan.x = mx-(mx-state.pan.x)*(newZoom/state.zoom);
+      state.pan.y = my-(my-state.pan.y)*(newZoom/state.zoom);
+      state.zoom = newZoom; applyTransform();
+    }
+    pinchDist = d;
+  }
+});
+const endPtr = ev=>{ ptrs.delete(ev.pointerId); pinchDist=null; };
+window.addEventListener('pointerup', endPtr);
+window.addEventListener('pointercancel', endPtr);
+
 /* ---------- interacción lienzo ---------- */
 wrap.addEventListener('pointerdown', ev=>{
   if (ev.target.closest('.node') || ev.target.closest('#toolbar')) return;
@@ -498,7 +551,7 @@ wrap.addEventListener('pointerdown', ev=>{
   if (state.marquee || ev.shiftKey){ ev.preventDefault(); startMarquee(ev); return; }
   state.selected=null; state.multi=[]; wrap.classList.add('panning'); render();
   const sx=ev.clientX-state.pan.x, sy=ev.clientY-state.pan.y;
-  const move = e=>{ state.pan.x=e.clientX-sx; state.pan.y=e.clientY-sy; applyTransform(); };
+  const move = e=>{ if (ptrs.size>=2) return; state.pan.x=e.clientX-sx; state.pan.y=e.clientY-sy; applyTransform(); };
   const up = ()=>{ wrap.classList.remove('panning'); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
   window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
 });
