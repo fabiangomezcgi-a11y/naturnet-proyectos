@@ -250,12 +250,20 @@ function load(){
   }catch(e){ seed(); }
 }
 async function writeDriveFile(){
+  if (!dirHandle) return;
   try{
+    // archivo principal (se sobrescribe)
     const fh = await dirHandle.getFileHandle(FILE_NAME, {create:true});
     const w = await fh.createWritable();
     await w.write(JSON.stringify({nodes:state.nodes, links:state.links, updatedAt:new Date().toISOString()}, null, 2));
     await w.close();
-    toast('Guardado en la carpeta de Drive ✔');
+    // respaldo con fecha del día (histórico)
+    const hoy = new Date().toISOString().slice(0,10);
+    const rf = await dirHandle.getFileHandle('respaldo-'+hoy+'.json', {create:true});
+    const rw = await rf.createWritable();
+    await rw.write(JSON.stringify({nodes:state.nodes, links:state.links, updatedAt:new Date().toISOString()}, null, 2));
+    await rw.close();
+    toast('Guardado en la carpeta de Drive ✔ (principal + respaldo del día)');
   }catch(e){ toast('No se pudo guardar en la carpeta: '+e.message); }
 }
 
