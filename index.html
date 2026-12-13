@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proyectos Naturnet 2027</title>
+<style>
+  :root{
+    --bg:#0f1420; --panel:#171e2e; --panel2:#1e2740; --line:#2c3854;
+    --text:#e8edf7; --muted:#8b97b0;
+    --proyecto:#4f8ef7; --tarea:#f5a623; --idea:#f7d54f; --nota:#4fd08a;
+    --inicio:#8b97b0; --ejecutado:#4f8ef7; --finalizado:#4fd08a;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; overflow:hidden; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text);}
+  #app{display:flex; height:100%;}
+  #canvasWrap{flex:1; position:relative; overflow:hidden; cursor:grab;
+    background:radial-gradient(ellipse at 50% 40%, #16203a 0%, #0f1420 70%);}
+  #canvasWrap.panning{cursor:grabbing;}
+  #canvasWrap.connecting{cursor:crosshair;}
+  #world{position:absolute; top:0; left:0; transform-origin:0 0;}
+  #edges{position:absolute; left:-5000px; top:-5000px; width:10000px; height:10000px; pointer-events:none;}
+  .node{
+    position:absolute; width:220px; background:var(--panel); border:1px solid var(--line);
+    border-radius:10px; padding:10px 12px; cursor:pointer; user-select:none;
+    box-shadow:0 2px 10px rgba(0,0,0,.4); transition:border-color .15s; will-change:transform;
+  }
+  .node:hover{border-color:#4a5a80;}
+  .node.selected{border-color:var(--proyecto); box-shadow:0 0 0 2px rgba(79,142,247,.35);}
+  .node.multi{border-color:var(--nota); box-shadow:0 0 0 2px rgba(79,208,138,.45);}
+  #marquee{position:absolute; border:1.5px dashed #4fd08a; background:rgba(79,208,138,.12); pointer-events:none; z-index:15; display:none;}
+  .node.connect-src{border-color:var(--tarea); box-shadow:0 0 0 3px rgba(245,166,35,.5);}
+  .node .typebar{position:absolute; left:0; top:8px; bottom:8px; width:4px; border-radius:2px;}
+  .node .title{font-size:13.5px; font-weight:600; margin-left:8px; line-height:1.3; word-break:break-word;}
+  .node .desc{font-size:11px; color:var(--muted); margin:4px 0 0 8px; line-height:1.35; word-break:break-word;}
+  .node .prog{height:5px; background:#0b0f18; border-radius:3px; margin:7px 0 0 8px; overflow:hidden;}
+  .node .progFill{height:100%; border-radius:3px; background:linear-gradient(90deg,#4f8ef7,#4fd08a); transition:width .3s;}
+  .node .meta{display:flex; gap:6px; align-items:center; margin:6px 0 0 8px; flex-wrap:wrap;}
+  .badge{font-size:10px; padding:1px 7px; border-radius:8px; background:var(--panel2); color:var(--muted);}
+  .badge.st-inicio{color:var(--inicio);}
+  .badge.st-ejecutado{color:var(--ejecutado);}
+  .badge.st-finalizado{color:var(--finalizado);}
+  .badge.tag{background:transparent; border:1px solid var(--line);}
+  .badge.tag.ig{color:#e1306c; border-color:#e1306c;}
+  .badge.tag.fb{color:#1877f2; border-color:#1877f2;}
+  .badge.tag.tt{color:#eee; border-color:#666;}
+  .badge.tag.valor{color:#4fd08a; border-color:#4fd08a;}
+  .badge.tag.comedia{color:#f7d54f; border-color:#f7d54f;}
+  .badge.tag.marca{color:#f5a623; border-color:#f5a623;}
+  .node.done .title{text-decoration:line-through; opacity:.6;}
+  .node .collapseBtn{
+    position:absolute; right:-9px; top:-9px; width:18px; height:18px; border-radius:50%;
+    background:var(--panel2); border:1px solid var(--line); color:var(--muted);
+    font-size:11px; line-height:16px; text-align:center; cursor:pointer;
+  }
+  .node .connDot{
+    position:absolute; right:-7px; bottom:-7px; width:15px; height:15px; border-radius:50%;
+    background:var(--tarea); border:2px solid var(--bg); cursor:crosshair; opacity:.65;
+    transition:opacity .15s, transform .15s;
+  }
+  .node:hover .connDot{opacity:1;}
+  .node .connDot:hover{transform:scale(1.25);}
+  #toolbar{
+    position:absolute; top:10px; left:10px; right:10px; display:flex; gap:8px; flex-wrap:wrap;
+    align-items:center; pointer-events:none; z-index:10;
+  }
+  #toolbar .group{display:flex; gap:6px; background:rgba(23,30,46,.92); border:1px solid var(--line);
+    border-radius:10px; padding:6px; pointer-events:auto;}
+  button{
+    background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:7px;
+    padding:6px 11px; font-size:12.5px; cursor:pointer; font-family:inherit;
+  }
+  button:hover{border-color:#4a5a80;}
+  button.primary{background:var(--proyecto); border-color:var(--proyecto); color:#fff; font-weight:600;}
+  button.active{background:var(--tarea); border-color:var(--tarea); color:#111; font-weight:600;}
+  button.danger{color:#ff7b7b;}
+  #brand{font-weight:700; font-size:14px; padding:6px 10px; pointer-events:auto;}
+  #brand small{display:block; font-weight:400; font-size:10px; color:var(--muted);}
+  #search{background:var(--panel2); border:1px solid var(--line); color:var(--text);
+    border-radius:7px; padding:6px 10px; font-size:12.5px; width:170px; outline:none;}
+  #panel{
+    width:300px; background:var(--panel); border-left:1px solid var(--line); padding:16px;
+    overflow-y:auto; display:flex; flex-direction:column; gap:12px;
+  }
+  #panel h2{font-size:15px;}
+  #panel label{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px;}
+  #panel input, #panel textarea, #panel select{
+    width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--text);
+    border-radius:7px; padding:8px; font-size:13px; font-family:inherit; margin-top:4px; outline:none;
+  }
+  #panel textarea{resize:vertical; min-height:80px;}
+  #panel .field{display:flex; flex-direction:column;}
+  #panel .hint{font-size:11px; color:var(--muted); line-height:1.5;}
+  #panel input[type=range]{padding:0; accent-color:#4f8ef7;}
+  #emptyHint{
+    position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+    background:rgba(23,30,46,.92); border:1px solid var(--line); border-radius:10px;
+    padding:8px 16px; font-size:12px; color:var(--muted); pointer-events:none; z-index:10;
+  }
+  #toast{
+    position:absolute; bottom:14px; right:14px; background:var(--panel2); border:1px solid var(--line);
+    border-radius:8px; padding:8px 14px; font-size:12.5px; opacity:0; transition:opacity .3s; z-index:20;
+  }
+  #toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="canvasWrap">
+    <div id="world">
+      <svg id="edges"></svg>
+    </div>
+    <div id="toolbar">
+      <div class="group" id="brand">Proyectos Naturnet 2027<small>grafo de proyectos y tareas</small></div>
+      <div class="group">
+        <button class="primary" onclick="addNode('proyecto')">+ Proyecto</button>
+        <button onclick="addNode('tarea')">+ Tarea</button>
+        <button onclick="addNode('idea')">+ Idea</button>
+        <button onclick="addNode('nota')">+ Nota</button>
+      </div>
+      <div class="group">
+        <button id="btnConnect" onclick="toggleConnect()">🔗 Conectar</button>
+        <button id="btnMarquee" onclick="toggleMarquee()">▭ Selección</button>
+        <button onclick="autoLayout()">✦ Ordenar</button>
+        <button onclick="expandAll()">⊞ Expandir todo</button>
+      </div>
+      <div class="group">
+        <input id="search" placeholder="Buscar…" oninput="state.search=this.value; render();">
+        <select id="filterStatus" onchange="state.filter=this.value; render();" style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px;">
+          <option value="">Todo</option>
+          <option value="inicio">Inicio</option>
+          <option value="ejecutado">Ejecutado</option>
+          <option value="finalizado">Finalizado</option>
+        </select>
+        <select id="filterTag" onchange="state.filterTag=this.value; render();" style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px;">
+          <option value="">Etiquetas</option>
+          <option value="ig">Instagram</option>
+          <option value="fb">Facebook</option>
+          <option value="tt">TikTok</option>
+          <option value="valor">Valor</option>
+          <option value="comedia">Comedia</option>
+          <option value="marca">Marca</option>
+        </select>
+      </div>
+      <div class="group">
+        <button onclick="pickFolder()" title="Guarda el archivo directamente en una carpeta de Drive">💾 Carpeta Drive</button>
+        <button onclick="downloadJSON()">↓ JSON</button>
+        <button onclick="uploadJSON()">↑ Abrir JSON</button>
+        <button onclick="exportMarkdown()">📄 Markdown</button>
+        <button class="primary" onclick="exportConciliacion()">📊 Conciliación</button>
+      </div>
+    </div>
+    <div id="emptyHint">Los nodos quedan quietos donde los pongas · punto naranja = arrastrar para conectar · rueda = zoom · doble clic = editar</div>
+    <div id="toast"></div>
+  </div>
+  <div id="panel">
+    <h2>Panel</h2>
+    <div class="hint">Selecciona un nodo para editarlo. Doble clic sobre un nodo también lo selecciona. Usa "Conectar" para unir dos nodos (clic en el origen y luego en el destino).</div>
+    <div id="multiInfo" class="hint" style="display:none; color:#4fd08a;"></div>
+    <div id="editor" style="display:none; flex-direction:column; gap:12px;">
+      <div class="field"><label>Título</label><input id="edTitle" oninput="updateSel('title', this.value)"></div>
+      <div class="field"><label>Descripción</label><textarea id="edDesc" oninput="updateSel('desc', this.value)"></textarea></div>
+      <div class="field"><label>Tipo</label>
+        <select id="edType" onchange="updateSel('type', this.value)">
+          <option value="proyecto">Proyecto</option>
+          <option value="tarea">Tarea</option>
+          <option value="idea">Idea</option>
+          <option value="nota">Nota</option>
+        </select></div>
+      <div class="field"><label>Etapa</label>
+        <select id="edStatus" onchange="updateSel('status', this.value)">
+          <option value="inicio">Inicio</option>
+          <option value="ejecutado">Ejecutado</option>
+          <option value="finalizado">Finalizado</option>
+        </select></div>
+      <div class="field"><label>Etiquetas (clic para activar)</label>
+        <div id="edTags" style="display:flex; flex-wrap:wrap; gap:5px; margin-top:6px;"></div></div>
+      <div class="field"><label>Presupuesto publicidad ($)</label>
+        <input type="number" id="edBudget" min="0" step="50000" oninput="updateSel('budget', this.value===''?null:+this.value)">
+      </div>
+      <div class="field"><label>Días de campaña</label>
+        <input type="number" id="edDays" min="0" step="1" oninput="updateSel('days', this.value===''?null:+this.value)">
+      </div>
+      <div class="field"><label>Gasto propio ($)</label>
+        <input type="number" id="edOwn" min="0" step="50000" oninput="updateSel('own', this.value===''?null:+this.value)">
+      </div>
+      <div class="field"><label>Fecha</label>
+        <input type="date" id="edDate" onchange="updateSel('date', this.value||null)">
+      </div>
+      <div class="field"><label>Progreso (%) <span id="progMode" style="text-transform:none;"></span></label>
+        <input type="range" id="edProg" min="0" max="100" step="5" oninput="setManualProg(this.value)">
+        <button style="margin-top:6px" onclick="setManualProg(null)">↺ Progreso automático (por subtareas)</button></div>
+      <div class="field"><label>Proyecto padre (desglosar)</label>
+        <select id="edParent" onchange="updateSel('parentId', this.value)"></select></div>
+      <button onclick="addChildOfSelected()">+ Hijo (subtarea)</button>
+      <button class="danger" onclick="deleteSelected()">🗑 Eliminar nodo</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="fileInput" accept=".json" style="display:none">
+<script>
+"use strict";
+const TYPE_COLORS = {proyecto:'#4f8ef7', tarea:'#f5a623', idea:'#f7d54f', nota:'#4fd08a'};
+const STATUS_COLORS = {inicio:'#8b97b0', ejecutado:'#4f8ef7', finalizado:'#4fd08a'};
+const NODE_W = 220, NODE_H = 108;
+let state = {
+  nodes: [], links: [], selected: null, connectMode:false, connectSrc:null,
+  pan:{x:0,y:0}, zoom:1, search:'', filter:'', filterTag:'',
+  marquee:false, multi:[], undo:null
+};
+let dirHandle = null;
+const FILE_NAME = 'proyectos-naturnet-2027.json';
+
+/* ---------- datos de ejemplo ---------- */
+const TAGS = [
+  {id:'ig', label:'Instagram'}, {id:'fb', label:'Facebook'}, {id:'tt', label:'TikTok'},
+  {id:'valor', label:'Valor'}, {id:'comedia', label:'Comedia'}, {id:'marca', label:'Marca'}
+];
+function seed(){
+  const mk = (id,type,title,x,y,extra={}) => Object.assign({id,type,title,desc:'',status:'inicio',manualProg:null,collapsed:false,tags:[],budget:null,days:null,own:null,date:null,x,y}, extra);
+  state.nodes = [
+    mk('p0','proyecto','Naturnet', 0,-340, {desc:'Cabeza del árbol 2027'}),
+    mk('p1','proyecto','Marketing', -340,-160, {desc:'Contenido y canales', parentId:'p0'}),
+    mk('p2','proyecto','Reels', -620, 20, {desc:'Video corto', parentId:'p1', tags:['ig','tt'], budget:800000, days:15, own:150000, date:'2026-12-01'}),
+    mk('p3','proyecto','Carruseles', -340, 20, {desc:'Posts deslizables', parentId:'p1', tags:['ig','fb'], budget:400000, days:10, own:80000, date:'2026-12-05'}),
+    mk('p4','proyecto','Poses', -60, 20, {desc:'Fotografía de producto', parentId:'p1', tags:['ig','fb']}),
+    mk('t1','tarea','Contenido de valor', -620, 210, {desc:'', parentId:'p2', tags:['valor']}),
+    mk('t2','tarea','Contenido de comedia', -620, 340, {desc:'', parentId:'p2', tags:['comedia']}),
+    mk('t3','tarea','Contenido de marca', -620, 470, {desc:'', parentId:'p2', tags:['marca']}),
+    mk('t4','tarea','Contenido de valor', -340, 210, {desc:'', parentId:'p3', tags:['valor']}),
+    mk('t5','tarea','Contenido de comedia', -340, 340, {desc:'', parentId:'p3', tags:['comedia']}),
+    mk('t6','tarea','Contenido de marca', -340, 470, {desc:'', parentId:'p3', tags:['marca']}),
+    mk('t7','tarea','Contenido de valor', -60, 210, {desc:'', parentId:'p4', tags:['valor']}),
+    mk('t8','tarea','Contenido de comedia', -60, 340, {desc:'', parentId:'p4', tags:['comedia']}),
+    mk('t9','tarea','Contenido de marca', -60, 470, {desc:'', parentId:'p4', tags:['marca']}),
+  ];
+  state.links = [];
+}
+
+/* ---------- persistencia ---------- */
+function save(){
+  localStorage.setItem('naturnet2027-v4', JSON.stringify({nodes:state.nodes, links:state.links}));
+  if (dirHandle) writeDriveFile();
+}
+function load(){
+  try{
+    const raw = localStorage.getItem('naturnet2027-v4');
+    if (raw){ const d = JSON.parse(raw); state.nodes = d.nodes||[]; state.links = d.links||[]; }
+    else seed();
+  }catch(e){ seed(); }
+}
+async function writeDriveFile(){
+  try{
+    const fh = await dirHandle.getFileHandle(FILE_NAME, {create:true});
+    const w = await fh.createWritable();
+    await w.write(JSON.stringify({nodes:state.nodes, links:state.links, updatedAt:new Date().toISOString()}, null, 2));
+    await w.close();
+    toast('Guardado en la carpeta de Drive ✔');
+  }catch(e){ toast('No se pudo guardar en la carpeta: '+e.message); }
+}
+
+/* ---------- utilidades ---------- */
+const $ = id => document.getElementById(id);
+const world = $('world'), edgesSvg = $('edges'), wrap = $('canvasWrap');
+function uid(){ return 'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function nodeById(id){ return state.nodes.find(n=>n.id===id); }
+function childrenOf(id){ return state.nodes.filter(n=>n.parentId===id); }
+function descendantsOf(id){
+  const out=[], stack=[...childrenOf(id)];
+  while(stack.length){ const c=stack.pop(); out.push(c); stack.push(...childrenOf(c.id)); }
+  return out;
+}
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
+
+/* progreso: manual si está fijado; si no, % de descendientes finalizados; si no hay, por etapa */
+function progressOf(n){
+  if (n.manualProg != null) return n.manualProg;
+  const desc = descendantsOf(n.id);
+  if (desc.length) return Math.round(100*desc.filter(d=>d.status==='finalizado').length/desc.length);
+  return {inicio:0, ejecutado:50, finalizado:100}[n.status] || 0;
+}
+
+function hiddenSet(){
+  const hidden = new Set();
+  for (const n of state.nodes){
+    let cur = nodeById(n.parentId);
+    while (cur){ if (cur.collapsed){ hidden.add(n.id); break; } cur = nodeById(cur.parentId); }
+  }
+  return hidden;
+}
+function visibleNodes(){
+  const hidden = hiddenSet();
+  const q = state.search.trim().toLowerCase();
+  return state.nodes.filter(n=>{
+    if (hidden.has(n.id)) return false;
+    if (state.filter && n.status !== state.filter) return false;
+    if (state.filterTag && !(n.tags||[]).includes(state.filterTag)) return false;
+    if (q && !(n.title.toLowerCase().includes(q) || n.desc.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+/* ---------- render ---------- */
+const nodeEls = {};
+let edgePaths = {}, edgeCircles = {};
+function render(){
+  const vis = visibleNodes();
+  const visIds = new Set(vis.map(n=>n.id));
+  // limpiar tarjetas de nodos que ya no existen (borrados)
+  for (const id of Object.keys(nodeEls)){
+    if (!nodeById(id)){ nodeEls[id].remove(); delete nodeEls[id]; }
+  }
+  for (const n of state.nodes){
+    if (!visIds.has(n.id)){ const el=nodeEls[n.id]; if(el) el.remove(); delete nodeEls[n.id]; continue; }
+    let el = nodeEls[n.id];
+    if (!el){
+      el = document.createElement('div');
+      el.className='node'; el.dataset.id=n.id;
+      el.innerHTML = '<div class="typebar"></div><div class="title"></div><div class="desc"></div><div class="prog"><div class="progFill"></div></div><div class="meta"></div><div class="collapseBtn"></div><div class="connDot" title="Arrastra para conectar"></div>';
+      el.addEventListener('pointerdown', ev=>nodePointerDown(ev, n.id));
+      el.querySelector('.connDot').addEventListener('pointerdown', ev=>startLinkDrag(ev, n.id));
+      world.appendChild(el);
+      nodeEls[n.id]=el;
+    }
+    el.querySelector('.typebar').style.background = TYPE_COLORS[n.type];
+    el.querySelector('.title').textContent = n.title || '(sin título)';
+    el.querySelector('.desc').textContent = n.desc;
+    el.querySelector('.desc').style.display = n.desc ? '' : 'none';
+    // las tarjetas crecen con su contenido; el lienzo las dibuja una vez más cuando cambian
+    const h = el.offsetHeight;
+    if (h !== (el._lastH||0)){ el._lastH = h; requestAnimationFrame(updatePositions); }
+    const pr = progressOf(n);
+    el.querySelector('.progFill').style.width = pr+'%';
+    el.classList.toggle('selected', state.selected===n.id);
+    el.classList.toggle('multi', state.multi.includes(n.id));
+    el.classList.toggle('connect-src', state.connectSrc===n.id);
+    el.classList.toggle('done', n.status==='finalizado');
+    const kids = childrenOf(n.id).length;
+    let meta = '<span class="badge st-'+n.status+'">'+n.status+'</span><span class="badge">'+pr+'%</span>';
+    for (const t of (n.tags||[])){ const tg = TAGS.find(g=>g.id===t); if (tg) meta += '<span class="badge tag '+t+'">'+tg.label+'</span>'; }
+    if (n.budget) meta += '<span class="badge" style="color:#4fd08a">💰 $'+n.budget.toLocaleString('es-CO')+'</span>';
+    if (n.own) meta += '<span class="badge" style="color:#f5a623">💵 $'+n.own.toLocaleString('es-CO')+'</span>';
+    if (n.days) meta += '<span class="badge" style="color:#8b97b0">📅 '+n.days+' días</span>';
+    if (n.date) meta += '<span class="badge" style="color:#8b97b0">🗓 '+n.date+'</span>';
+    if (n.status==='finalizado' && childrenOf(n.id).length){
+      const tot = descendantsOf(n.id).reduce((s,d)=>s+(d.budget||0),0);
+      if (tot) meta += '<span class="badge" style="color:#4fd08a;font-weight:700" title="Presupuesto total sumado de los hijos">Σ $'+tot.toLocaleString('es-CO')+'</span>';
+    }
+    if (kids) meta += '<span class="badge">'+(n.collapsed?'▸ ':'▾ ')+kids+' hijo'+(kids>1?'s':'')+'</span>';
+    el.querySelector('.meta').innerHTML = meta;
+    const cb = el.querySelector('.collapseBtn');
+    cb.style.display = kids ? '' : 'none';
+    cb.textContent = n.collapsed ? '+' : '−';
+    cb.onclick = ev => { ev.stopPropagation(); n.collapsed=!n.collapsed; save(); render(); };
+  }
+  // aristas
+  const OFF = 5000;
+  let svg = '';
+  for (const l of state.links){
+    const a = nodeById(l.from), b = nodeById(l.to);
+    if (!a || !b || !visIds.has(a.id) || !visIds.has(b.id)) continue;
+    svg += '<path data-edge="'+l.id+'" fill="none" stroke="#3a4a70" stroke-width="2" opacity="0.8"/>';
+    svg += '<circle data-link="'+l.id+'" r="6" fill="#2c3854" stroke="#4a5a80" style="pointer-events:all;cursor:pointer"><title>Clic para eliminar conexión</title></circle>';
+  }
+  edgesSvg.innerHTML = svg;
+  edgePaths = {}; edgeCircles = {};
+  edgesSvg.querySelectorAll('path[data-edge]').forEach(p=>{ edgePaths[p.dataset.edge]=p; });
+  edgesSvg.querySelectorAll('circle[data-link]').forEach(c=>{
+    edgeCircles[c.dataset.link]=c;
+    c.addEventListener('click', ev=>{ ev.stopPropagation(); state.links = state.links.filter(l=>l.id!==c.dataset.link); save(); render(); });
+  });
+  applyTransform();
+  updatePositions();
+  refreshPanel();
+}
+function applyTransform(){
+  world.style.transform = 'translate('+state.pan.x+'px,'+state.pan.y+'px) scale('+state.zoom+')';
+}
+
+/* ---------- posiciones y conexión manual ---------- */
+function nodeH(n){ const el = nodeEls[n.id]; return (el && el.offsetHeight) || NODE_H; }
+function updatePositions(){
+  for (const n of state.nodes){
+    const el = nodeEls[n.id]; if(!el) continue;
+    el.style.left = n.x+'px'; el.style.top = n.y+'px';
+  }
+  const OFF = 5000;
+  for (const l of state.links){
+    const p = edgePaths[l.id], c = edgeCircles[l.id];
+    if (!p || !c) continue;
+    const a = nodeById(l.from), b = nodeById(l.to);
+    const ha = nodeH(a), hb = nodeH(b);
+    const x1=a.x+NODE_W/2+OFF, y1=a.y+ha/2+OFF, x2=b.x+NODE_W/2+OFF, y2=b.y+hb/2+OFF;
+    const mx=(x1+x2)/2;
+    p.setAttribute('d','M'+x1+','+y1+' C'+mx+','+y1+' '+mx+','+y2+' '+x2+','+y2);
+    c.setAttribute('cx',(x1+x2)/2); c.setAttribute('cy',(y1+y2)/2);
+  }
+}
+function startLinkDrag(ev, id){
+  ev.stopPropagation(); ev.preventDefault();
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('stroke','#f5a623'); path.setAttribute('stroke-width','2.5');
+  path.setAttribute('fill','none'); path.setAttribute('stroke-dasharray','6 4');
+  edgesSvg.appendChild(path);
+  const move = e=>{
+    const r = wrap.getBoundingClientRect();
+    const wx = (e.clientX-r.left-state.pan.x)/state.zoom + 5000;
+    const wy = (e.clientY-r.top-state.pan.y)/state.zoom + 5000;
+    const a = nodeById(id);
+    path.setAttribute('d','M'+(a.x+NODE_W/2+5000)+','+(a.y+NODE_H/2+5000)+' L'+wx+','+wy);
+  };
+  const up = e=>{
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const nodeEl = (el && el.closest) ? el.closest('.node') : null;
+    const tid = nodeEl ? nodeEl.dataset.id : null;
+    if (tid && tid!==id){
+      const exists = state.links.some(l=>(l.from===id&&l.to===tid)||(l.from===tid&&l.to===id));
+      if (!exists){ state.links.push({id:uid(),from:id,to:tid}); toast('Conexión creada'); save(); }
+      else toast('Esa conexión ya existe');
+    }
+    path.remove();
+    window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up);
+    render();
+  };
+  window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+  move(ev);
+}
+
+/* ---------- selección por recuadro + teclado ---------- */
+function toggleMarquee(){
+  state.marquee=!state.marquee;
+  $('btnMarquee').classList.toggle('active', state.marquee);
+  wrap.classList.toggle('connecting', state.marquee || state.connectMode);
+  if (state.marquee) toast('Arrastra sobre el fondo para seleccionar varios nodos · Supr los elimina · Ctrl+Z deshace');
+}
+function startMarquee(ev){
+  const mq = document.createElement('div'); mq.id='marquee'; mq.style.display='block';
+  wrap.appendChild(mq);
+  const sx=ev.clientX, sy=ev.clientY;
+  const r = wrap.getBoundingClientRect();
+  const move = e=>{
+    const x1=Math.min(sx,e.clientX)-r.left, y1=Math.min(sy,e.clientY)-r.top;
+    const w=Math.abs(e.clientX-sx), h=Math.abs(e.clientY-sy);
+    mq.style.left=x1+'px'; mq.style.top=y1+'px'; mq.style.width=w+'px'; mq.style.height=h+'px';
+  };
+  const up = e=>{
+    const x1=(Math.min(sx,e.clientX)-r.left-state.pan.x)/state.zoom, x2=(Math.max(sx,e.clientX)-r.left-state.pan.x)/state.zoom;
+    const y1=(Math.min(sy,e.clientY)-r.top-state.pan.y)/state.zoom, y2=(Math.max(sy,e.clientY)-r.top-state.pan.y)/state.zoom;
+    const sel = state.nodes.filter(n=>{
+      const h = (nodeEls[n.id] && nodeEls[n.id].offsetHeight) || NODE_H;
+      return n.x < x2 && n.x+NODE_W > x1 && n.y < y2 && n.y+h > y1;
+    });
+    state.multi = sel.map(n=>n.id);
+    if (state.multi.length) toast(state.multi.length+' nodos seleccionados · Supr para eliminar');
+    mq.remove();
+    window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up);
+    render();
+  };
+  window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+}
+function deleteSelection(){
+  const ids = state.multi.length ? state.multi : (state.selected ? [state.selected] : []);
+  if (!ids.length) return;
+  state.undo = JSON.stringify({nodes:state.nodes, links:state.links});
+  const rm = x => { state.nodes = state.nodes.filter(n=>n.id!==x); state.links = state.links.filter(l=>l.from!==x&&l.to!==x); childrenOf(x).forEach(c=>rm(c.id)); };
+  ids.forEach(rm);
+  state.multi=[]; state.selected=null;
+  save(); render();
+  toast(ids.length+' nodo(s) eliminados · Ctrl+Z para deshacer');
+}
+window.addEventListener('keydown', ev=>{
+  const ae = document.activeElement;
+  const tag = ae ? (ae.tagName||'').toLowerCase() : '';
+  const editando = tag==='input' || tag==='textarea' || tag==='select' || (ae && ae.isContentEditable);
+  if (ev.ctrlKey && ev.key.toLowerCase()==='z' && state.undo){
+    ev.preventDefault();
+    const d = JSON.parse(state.undo); state.nodes=d.nodes; state.links=d.links; state.undo=null;
+    state.multi=[]; state.selected=null; save(); render(); toast('Eliminación deshecha');
+    return;
+  }
+  if (editando && !state.multi.length) return;
+  if (ev.key==='Delete' || ev.code==='Delete'){ ev.preventDefault(); deleteSelection(); }
+  else if (ev.key==='Escape'){ state.multi=[]; state.selected=null; render(); }
+});
+
+/* ---------- interacción lienzo ---------- */
+wrap.addEventListener('pointerdown', ev=>{
+  if (ev.target.closest('.node') || ev.target.closest('#toolbar')) return;
+  if (state.connectMode){ state.connectSrc=null; render(); return; }
+  if (state.marquee || ev.shiftKey){ ev.preventDefault(); startMarquee(ev); return; }
+  state.selected=null; state.multi=[]; wrap.classList.add('panning'); render();
+  const sx=ev.clientX-state.pan.x, sy=ev.clientY-state.pan.y;
+  const move = e=>{ state.pan.x=e.clientX-sx; state.pan.y=e.clientY-sy; applyTransform(); };
+  const up = ()=>{ wrap.classList.remove('panning'); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
+  window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+});
+wrap.addEventListener('wheel', ev=>{
+  ev.preventDefault();
+  const factor = ev.deltaY<0 ? 1.1 : 1/1.1;
+  const newZoom = Math.min(2.5, Math.max(.3, state.zoom*factor));
+  const r = wrap.getBoundingClientRect();
+  const mx = ev.clientX-r.left, my = ev.clientY-r.top;
+  state.pan.x = mx - (mx-state.pan.x)*(newZoom/state.zoom);
+  state.pan.y = my - (my-state.pan.y)*(newZoom/state.zoom);
+  state.zoom = newZoom; applyTransform();
+},{passive:false});
+
+function nodePointerDown(ev, id){
+  ev.stopPropagation();
+  const n = nodeById(id);
+  if (ev.shiftKey && !state.connectMode && !state.marquee){
+    // con Shift, clic en nodo para sumar/quitar de la selección múltiple
+    const i = state.multi.indexOf(id);
+    if (i>=0) state.multi.splice(i,1); else state.multi.push(id);
+    state.selected=null; render(); return;
+  }
+  if (state.connectMode){
+    if (!state.connectSrc){ state.connectSrc=id; render(); }
+    else if (state.connectSrc!==id){
+      state.links.push({id:uid(), from:state.connectSrc, to:id});
+      state.connectSrc=null; state.connectMode=false;
+      $('btnConnect').classList.remove('active'); wrap.classList.remove('connecting');
+      toast('Conexión creada'); save(); render();
+    }
+    return;
+  }
+  if (ev.detail===2){ state.selected=id; render(); return; }
+  state.selected=id; render();
+  const sx=ev.clientX/state.zoom - n.x, sy=ev.clientY/state.zoom - n.y;
+  const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; updatePositions(); };
+  const up = ()=>{ save(); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
+  window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+}
+function toggleConnect(){
+  state.connectMode=!state.connectMode; state.connectSrc=null;
+  $('btnConnect').classList.toggle('active', state.connectMode);
+  wrap.classList.toggle('connecting', state.connectMode);
+  if (state.connectMode) toast('Clic en el nodo origen y luego en el destino');
+  render();
+}
+
+/* ---------- acciones ---------- */
+function addNode(type){
+  const r = wrap.getBoundingClientRect();
+  const x = (r.width/2 - state.pan.x)/state.zoom - NODE_W/2 + (Math.random()*60-30);
+  const y = (r.height/2 - state.pan.y)/state.zoom - NODE_H/2 + (Math.random()*60-30);
+  const parentId = state.selected ? (nodeById(state.selected)||{}).parentId || state.selected : null;
+  const n = {id:uid(), type, title: type==='proyecto'?'Nuevo proyecto': type==='tarea'?'Nueva tarea': type==='idea'?'Nueva idea':'Nota', desc:'', status:'inicio', manualProg:null, parentId: type==='proyecto'?null:parentId, collapsed:false, x:Math.round(x), y:Math.round(y)};
+  state.nodes.push(n); state.selected=n.id; save(); render();
+}
+function updateSel(key, val){
+  const n = nodeById(state.selected); if(!n) return;
+  if (key==='parentId') n.parentId = val || null;
+  else n[key]=val;
+  save(); render();
+}
+function setManualProg(v){
+  const n = nodeById(state.selected); if(!n) return;
+  n.manualProg = (v==null || v==='') ? null : parseInt(v,10);
+  save(); render();
+}
+function deleteSelected(){
+  deleteSelection();
+}
+function addChildOfSelected(){
+  if (!state.selected) return;
+  const p = nodeById(state.selected);
+  const n = {id:uid(), type:'tarea', title:'Subtarea', desc:'', status:'inicio', manualProg:null, parentId:p.id, collapsed:false, x:p.x+40, y:p.y+NODE_H+50};
+  state.nodes.push(n); p.collapsed=false; state.selected=n.id; save(); render();
+}
+function autoLayout(){
+  const depth = {};
+  const roots = state.nodes.filter(n=>!n.parentId || !nodeById(n.parentId));
+  roots.forEach(r=>{ depth[r.id]=0; });
+  let frontier = roots.map(r=>r.id);
+  let d=1;
+  while (frontier.length){
+    const next=[];
+    for (const id of frontier) for (const c of childrenOf(id)){ if (!(c.id in depth)){ depth[c.id]=d; next.push(c.id);} }
+    frontier=next; d++;
+    if (d>20) break;
+  }
+  state.nodes.forEach(n=>{ if(!(n.id in depth)) depth[n.id]=d-1; });
+  const byDepth={};
+  state.nodes.forEach(n=>{ (byDepth[depth[n.id]]=byDepth[depth[n.id]]||[]).push(n); });
+  Object.keys(byDepth).sort((a,b)=>a-b).forEach(dk=>{
+    byDepth[dk].forEach((n,i)=>{ n.x = -((byDepth[dk].length)*(NODE_W+60))/2 + i*(NODE_W+60); n.y = dk*(NODE_H+70) - 300; });
+  });
+  state.pan={x:wrap.clientWidth/2, y:120}; state.zoom=1;
+  save(); render(); toast('Diagrama ordenado por niveles');
+}
+function expandAll(){ state.nodes.forEach(n=>n.collapsed=false); save(); render(); }
+
+/* ---------- panel ---------- */
+function refreshPanel(){
+  const n = nodeById(state.selected);
+  const mi = $('multiInfo');
+  if (state.multi.length){
+    mi.style.display=''; mi.innerHTML = '<b>'+state.multi.length+' nodos seleccionados</b><br>Supr: eliminar todos · Ctrl+Z: deshacer · Esc: deseleccionar · Shift+clic en un nodo: quitarlo de la selección';
+    $('editor').style.display='none';
+    return;
+  }
+  mi.style.display='none';
+  $('editor').style.display = n ? 'flex' : 'none';
+  if (!n) return;
+  $('edTitle').value=n.title; $('edDesc').value=n.desc;
+  $('edType').value=n.type; $('edStatus').value=n.status;
+  const tgWrap = $('edTags');
+  tgWrap.innerHTML='';
+  for (const t of TAGS){
+    const b = document.createElement('button');
+    b.textContent = t.label;
+    b.className = (n.tags||[]).includes(t.id) ? 'active' : '';
+    b.onclick = () => {
+      n.tags = n.tags||[];
+      const i = n.tags.indexOf(t.id);
+      if (i>=0) n.tags.splice(i,1); else n.tags.push(t.id);
+      save(); render();
+    };
+    tgWrap.appendChild(b);
+  }
+  $('edBudget').value = n.budget==null?'':n.budget;
+  $('edDays').value = n.days==null?'':n.days;
+  $('edOwn').value = n.own==null?'':n.own;
+  $('edDate').value = n.date||'';
+  $('edProg').value = progressOf(n);
+  $('progMode').textContent = n.manualProg!=null ? '(manual)' : '(automático)';
+  const sel=$('edParent');
+  sel.innerHTML='<option value="">(ninguno — nodo raíz)</option>';
+  for (const p of state.nodes){
+    if (p.id===n.id || isDescendant(n.id, p.id)) continue;
+    const o=document.createElement('option'); o.value=p.id; o.textContent=p.title; sel.appendChild(o);
+  }
+  sel.value = n.parentId||'';
+}
+function isDescendant(nodeId, ancestorId){
+  let cur = nodeById(nodeId);
+  while (cur && cur.parentId){ cur = nodeById(cur.parentId); if (cur.id===ancestorId) return true; }
+  return false;
+}
+
+/* ---------- archivo / Drive ---------- */
+async function pickFolder(){
+  if (!window.showDirectoryPicker){ downloadJSON(); toast('Este navegador no permite elegir carpeta: se descargó el JSON. Súbelo a Drive manualmente.'); return; }
+  try{
+    dirHandle = await window.showDirectoryPicker({mode:'readwrite'});
+    await writeDriveFile();
+    toast('Listo: cada cambio se guardará en la carpeta elegida ✔');
+  }catch(e){ /* cancelado */ }
+}
+function downloadJSON(){
+  const blob = new Blob([JSON.stringify({nodes:state.nodes, links:state.links, updatedAt:new Date().toISOString()},null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=FILE_NAME; a.click();
+  toast('JSON descargado — súbelo a tu carpeta de Drive');
+}
+function uploadJSON(){ $('fileInput').click(); }
+$('fileInput').addEventListener('change', ev=>{
+  const f=ev.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{ try{ const d=JSON.parse(r.result); state.nodes=d.nodes||[]; state.links=d.links||[]; state.selected=null; save(); render(); toast('Archivo cargado ✔'); }catch(e){ toast('JSON inválido'); } };
+  r.readAsText(f);
+});
+/* ---------- conciliación mensual ---------- */
+function exportConciliacion(){
+  const rows = [];
+  const pathOf = n => { const parts=[]; let cur=n; while(cur){ parts.unshift(cur.title); cur=nodeById(cur.parentId);} return parts.join(' / '); };
+  for (const n of state.nodes){
+    const gasto = (n.budget||0) + (n.own||0);
+    if (!gasto) continue;
+    rows.push({ fecha:n.date||'', ruta:pathOf(n), titulo:n.title, etapa:n.status, pauta:n.budget||0, propio:n.own||0, total:gasto, mes:(n.date||'').slice(0,7) });
+  }
+  if (!rows.length){ toast('No hay gastos registrados aún (pon 💰 y/o 💵 en los nodos)'); return; }
+  const meses = [...new Set(rows.map(r=>r.mes).filter(Boolean))].sort();
+  const MESES = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  let md = '# Conciliación mensual — Proyectos Naturnet 2027\n\n_Generado: '+new Date().toLocaleString('es-CO')+' — para el contador_\n\n';
+  const fmt = v => '$'+v.toLocaleString('es-CO');
+  if (!meses.length){
+    md += '_Ojo: los nodos con gasto no tienen fecha; se listan aparte como "sin fecha"._\n\n';
+  }
+  const groups = meses.length ? meses : ['sin fecha'];
+  for (const m of groups){
+    const g = rows.filter(r=>m==='sin fecha' ? !r.mes : r.mes===m);
+    const label = m==='sin fecha' ? 'Sin fecha' : MESES[parseInt(m.slice(5),10)]+' '+m.slice(0,4);
+    const sPauta = g.reduce((s,r)=>s+r.pauta,0), sPropio = g.reduce((s,r)=>s+r.propio,0), sTot = sPauta+sPropio;
+    md += '## '+label+'\n\n| Fecha | Proyecto/Ruta | Pauta | Gasto propio | Total |\n|---|---|---:|---:|---:|\n';
+    for (const r of g.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''))){
+      md += '| '+(r.fecha||'—')+' | '+r.ruta+' ('+r.etapa+') | '+fmt(r.pauta)+' | '+fmt(r.propio)+' | '+fmt(r.total)+' |\n';
+    }
+    md += '| **Total '+label+'** | | **'+fmt(sPauta)+'** | **'+fmt(sPropio)+'** | **'+fmt(sTot)+'** |\n\n';
+  }
+  const grand = rows.reduce((s,r)=>s+r.total,0);
+  md += '## Gran total\n\n**'+fmt(grand)+'** ('+fmt(rows.reduce((s,r)=>s+r.pauta,0))+' en pauta + '+fmt(rows.reduce((s,r)=>s+r.propio,0))+' en gastos propios)\n';
+  const blob=new Blob([md],{type:'text/markdown'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='conciliacion-naturnet-2027.md'; a.click();
+  toast('Conciliación exportada — ábranla en Drive o péganla al contador');
+  // también CSV para Excel
+  let csv = 'Fecha;Ruta;Titular;Etapa;Pauta;Gasto propio;Total\n';
+  for (const r of rows) csv += [r.fecha, '"'+r.ruta+'"', '"'+r.titulo+'"', r.etapa, r.pauta, r.propio, r.total].join(';')+'\n';
+  csv += '\n';
+  for (const m of groups){
+    const g = rows.filter(r=>m==='sin fecha' ? !r.mes : r.mes===m);
+    csv += 'TOTAL '+(m==='sin fecha'?'SIN FECHA':m)+';'+g.reduce((s,r)=>s+r.pauta,0)+';'+g.reduce((s,r)=>s+r.propio,0)+';'+g.reduce((s,r)=>s+r.total,0)+'\n';
+  }
+  const b2=new Blob(['\ufeff'+csv],{type:'text/csv'});
+  const a2=document.createElement('a'); a2.href=URL.createObjectURL(b2); a2.download='conciliacion-naturnet-2027.csv'; a2.click();
+}
+function exportMarkdown(){
+  const roots = state.nodes.filter(n=>!n.parentId || !nodeById(n.parentId));
+  let md = '# Proyectos Naturnet 2027\n\n_Generado: '+new Date().toLocaleString('es-CO')+'_\n\n';
+  const stIcon = {inicio:'⬜ inicio', ejecutado:'🔵 ejecutado', finalizado:'✅ finalizado'};
+  const walk = (n, indent) => {
+    md += indent + '- **'+n.title+'** ['+n.type+'] '+stIcon[n.status]+' — '+progressOf(n)+'%'+(n.budget?' — 💰 $'+n.budget.toLocaleString('es-CO'):'')+(n.days?' — 📅 '+n.days+' días':'')+(n.status==='finalizado'&&childrenOf(n.id).length&&descendantsOf(n.id).reduce((s,d)=>s+(d.budget||0),0)?' — Σ $'+descendantsOf(n.id).reduce((s,d)=>s+(d.budget||0),0).toLocaleString('es-CO')+' total':'')+(n.desc?' — '+n.desc:'')+'\n';
+    for (const c of childrenOf(n.id)) walk(c, indent+'  ');
+  };
+  roots.forEach(r=>walk(r,''));
+  if (state.links.length){
+    md += '\n## Conexiones\n\n';
+    for (const l of state.links){
+      const a=nodeById(l.from), b=nodeById(l.to);
+      if (a&&b) md += '- '+a.title+' ↔ '+b.title+'\n';
+    }
+  }
+  const blob=new Blob([md],{type:'text/markdown'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='proyectos-naturnet-2027.md'; a.click();
+  toast('Markdown exportado — legible directo en Drive');
+}
+
+/* ---------- inicio ---------- */
+function fitView(){
+  const vis = state.nodes;
+  if (!vis.length) return;
+  let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+  for (const n of vis){ minX=Math.min(minX,n.x); minY=Math.min(minY,n.y); maxX=Math.max(maxX,n.x+NODE_W); maxY=Math.max(maxY,n.y+NODE_H); }
+  const r = wrap.getBoundingClientRect();
+  const zoom = Math.min(2, Math.max(.3, Math.min((r.width-80)/(maxX-minX||1), (r.height-140)/(maxY-minY||1))));
+  state.zoom = zoom;
+  state.pan = {x:(r.width-(maxX-minX)*zoom)/2 - minX*zoom, y:(r.height-(maxY-minY)*zoom)/2 - minY*zoom + 30};
+  applyTransform();
+}
+load();
+render();
+fitView();
+state.selected='p2'; render();
+</script>
+</body>
+</html>
