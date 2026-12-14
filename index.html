@@ -705,9 +705,47 @@ async function pickFolder(){
   if (!window.showDirectoryPicker){ downloadJSON(); toast('Este navegador no permite elegir carpeta: se descargó el JSON. Súbelo a Drive manualmente.'); return; }
   try{
     dirHandle = await window.showDirectoryPicker({mode:'readwrite'});
+    saveHandle(dirHandle);
     await writeDriveFile();
     toast('Listo: cada cambio se guardará en la carpeta elegida ✔');
   }catch(e){ /* cancelado */ }
+}
+
+/* ---------- conexión permanente a la carpeta de Drive ---------- */
+function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('naturnet',1); r.onupgradeneeded=()=>{ r.result.createObjectStore('cfg'); }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function saveHandle(h){ try{ const db=await idb(); const tx=db.transaction('cfg','readwrite'); tx.objectStore('cfg').put(h,'drive'); }catch(e){} }
+async function getHandle(){ try{ const db=await idb(); return await new Promise(res=>{ const rq=db.transaction('cfg').objectStore('cfg').get('drive'); rq.onsuccess=()=>res(rq.result||null); rq.onerror=()=>res(null); }); }catch(e){ return null; } }
+async function loadFromDrive(){
+  try{
+    const fh = await dirHandle.getFileHandle(FILE_NAME);
+    const f = await fh.getFile();
+    const d = JSON.parse(await f.text());
+    state.nodes=d.nodes||[]; state.links=d.links||[]; state.selected=null; state.multi=[];
+    render();
+    toast('Cargado desde Drive ✔'+(d.updatedAt?' ('+new Date(d.updatedAt).toLocaleString('es-CO')+')':''));
+  }catch(e){ toast('No se pudo leer de Drive: '+e.message); }
+}
+function showDriveBtn(){
+  if (document.getElementById('btnDriveLoad')) return;
+  const b=document.createElement('button');
+  b.id='btnDriveLoad'; b.textContent='🔄 Cargar de Drive';
+  b.onclick=async ()=>{
+    dirHandle = await getHandle();
+    if(!dirHandle){ toast('Primero presiona 💾 Carpeta Drive en este computador'); return; }
+    let p = await dirHandle.queryPermission({mode:'readwrite'});
+    if (p!=='granted'){ p = await dirHandle.requestPermission({mode:'readwrite'}).catch(()=>'denied'); if(p!=='granted'){ toast('Permiso denegado'); return; } }
+    await loadFromDrive(); b.remove();
+  };
+  document.querySelector('#toolbar .group:last-child').appendChild(b);
+}
+async function tryConnectDrive(){
+  const h = await getHandle();
+  if (!h) return;
+  dirHandle = h;
+  let p = await h.queryPermission({mode:'readwrite'});
+  if (p==='granted'){ await loadFromDrive(); return; }
+  // el navegador exige un clic del usuario para pedir permiso: mostramos el botón
+  showDriveBtn();
 }
 function downloadJSON(){
   const blob = new Blob([JSON.stringify({nodes:state.nodes, links:state.links, updatedAt:new Date().toISOString()},null,2)],{type:'application/json'});
@@ -802,6 +840,7 @@ load();
 render();
 fitView();
 state.selected='p2'; render();
+tryConnectDrive().catch(()=>{});
 </script>
 </body>
 </html>
