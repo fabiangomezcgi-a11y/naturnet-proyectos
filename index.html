@@ -292,19 +292,16 @@ function save(){
     save._t = setTimeout(writeDriveFile, 1000);
   }
 }
+function ensureMadre(){
+  const madre = state.nodes.find(n=>n.id==='p0') || state.nodes.find(n=>!n.parentId && n.type==='proyecto');
+  if (madre){ madre.color = madre.color || '#ff4d4d'; madre.fixed = true; madre.x = Math.round(madre.x); madre.y = Math.round(madre.y); }
+}
 function load(){
   try{
     const raw = localStorage.getItem('naturnet2027-v4');
-    if (raw){ const d = JSON.parse(raw); state.nodes = d.nodes||[]; state.links = d.links||[];
-      // migración: el nodo madre Naturnet siempre rojo y fijo
-      const madre = state.nodes.find(n=>n.id==='p0' || (!n.parentId && n.type==='proyecto'));
-      if (madre){ madre.color = madre.color || '#ff4d4d'; madre.fixed = true; }
-    }
+    if (raw){ const d = JSON.parse(raw); state.nodes = d.nodes||[]; state.links = d.links||[]; ensureMadre(); }
     else seed();
   }catch(e){ seed(); }
-  // el madre siempre centrado y sólido
-  const m = state.nodes.find(n=>n.fixed);
-  if (m){ m.x = Math.round(m.x); m.y = Math.round(m.y); }
 }
 async function writeDriveFile(){
   if (!dirHandle) return;
@@ -968,7 +965,7 @@ async function loadFromDrive(){
     const fh = await dirHandle.getFileHandle(FILE_NAME);
     const f = await fh.getFile();
     const d = JSON.parse(await f.text());
-    state.nodes=d.nodes||[]; state.links=d.links||[]; state.selected=null; state.multi=[];
+    state.nodes=d.nodes||[]; state.links=d.links||[]; ensureMadre(); state.selected=null; state.multi=[];
     render();
     toast('Cargado desde Drive ✔'+(d.updatedAt?' ('+new Date(d.updatedAt).toLocaleString('es-CO')+')':''));
   }catch(e){ toast('No se pudo leer de Drive: '+e.message); }
