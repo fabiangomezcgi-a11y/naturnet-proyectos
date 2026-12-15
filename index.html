@@ -49,6 +49,13 @@
     background:#ff4d4d; box-shadow:0 0 8px #ff4d4d;
   }
   @keyframes ledParpadea{ 0%,100%{opacity:1;} 50%{opacity:.25;} }
+  /* tarjetas minimalistas: solo el nombre */
+  .node .desc, .node .prog, .node .meta{display:none;}
+  .node.found{border-color:#ff2d2d !important;
+    box-shadow:0 0 0 3px rgba(255,45,45,.5), 0 0 34px rgba(255,45,45,.55), inset 0 1px 0 rgba(255,255,255,.14);
+    animation:foundPulse 1.2s ease-in-out infinite;}
+  @keyframes foundPulse{ 0%,100%{box-shadow:0 0 0 3px rgba(255,45,45,.5), 0 0 34px rgba(255,45,45,.55);} 50%{box-shadow:0 0 0 3px rgba(255,45,45,.75), 0 0 50px rgba(255,45,45,.8);} }
+  #panel.forceOpen{border-left:2px solid #ff2d2d;}
   .node .typebar{position:absolute; left:0; top:8px; bottom:8px; width:4px; border-radius:2px; box-shadow:0 0 10px currentColor;}
   .node.madre{border-color:rgba(255,77,77,.55); width:300px; padding:14px;
     background:linear-gradient(135deg, rgba(255,90,90,.14) 0%, rgba(255,255,255,.04) 45%, rgba(255,77,77,.08) 100%), var(--panel);
@@ -304,7 +311,7 @@ const NODE_W = 220, NODE_H = 108;
 let state = {
   nodes: [], links: [], selected: null, connectMode:false, connectSrc:null,
   pan:{x:0,y:0}, zoom:1, search:'', filter:'', filterTag:'',
-  marquee:false, multi:[], undo:null
+  marquee:false, multi:[], undo:null, found:null
 };
 let dirHandle = null;
 const FILE_NAME = 'proyectos-naturnet-2027.json';
@@ -469,6 +476,7 @@ function render(){
     el.classList.toggle('selected', state.selected===n.id);
     el.classList.toggle('multi', state.multi.includes(n.id));
     el.classList.toggle('madre', !!n.color);
+    el.classList.toggle('found', state.found===n.id);
     el.classList.toggle('connect-src', state.connectSrc===n.id);
     el.classList.toggle('done', n.status==='finalizado');
     const kids = childrenOf(n.id).length;
@@ -875,8 +883,7 @@ function renderSide(){
     let dot = '';
     if (n.budget) dot = '<span class="ckDot '+(n.status==='finalizado'?'rojo':'verde')+'" title="'+(n.status==='finalizado'?'Pauta terminada':'Pauta activa')+'"></span>';
     return '<div class="ckItem" data-ck="'+n.id+'">'+dot+
-      '<span class="ckTitle">'+n.title+'<span class="ckPath">'+pathTitle(n)+'</span>'+
-      '<span class="ckPath">'+(n.creator?'👤 '+n.creator:'')+(n.created?' · 📅 '+fmtDate(n.created):'')+' · ✏️ '+weekEdits(n)+' esta semana</span></span>'+
+      '<span class="ckTitle">'+n.title+'</span>'+
       '<span class="ckBadge">'+n.status+'</span>'+
       '<span class="ckPct" style="color:'+(pr>=100?'#4fd08a':pr>0?'#f5a623':'#ff6b6b')+'">'+pr+'%</span></div>';
   }).join('');
@@ -885,8 +892,10 @@ function renderSide(){
       const n = nodeById(el.dataset.ck);
       if (!n) return;
       state.selected = n.id;
+      state.found = n.id;
       state.pan = {x: wrap.clientWidth/2 - n.x*state.zoom, y: wrap.clientHeight/2 - n.y*state.zoom};
       applyTransform(); render();
+      $('panel').classList.add('forceOpen');
       if (window.innerWidth<=700) $('sidePanel').classList.remove('open');
     };
   });
