@@ -33,8 +33,8 @@
   .node .typebar{position:absolute; left:0; top:8px; bottom:8px; width:4px; border-radius:2px;}
   .node.madre{border-color:#ff4d4d; box-shadow:0 0 0 2px rgba(255,77,77,.35); width:300px; padding:14px;}
   .node.madre .title{color:#ff6b6b; font-size:16px;}
-  .pulse{filter:drop-shadow(0 0 6px #ff4d4d);}
-  .pulse2{filter:drop-shadow(0 0 10px #ff4d4d); animation:pulseGlow 0.8s ease-in-out infinite alternate;}
+  .pulse{filter:drop-shadow(0 0 6px currentColor);}
+  .pulse2{filter:drop-shadow(0 0 8px currentColor); animation:pulseGlow 0.8s ease-in-out infinite alternate;}
   @keyframes pulseGlow{ from{ r:3.5; } to{ r:5.5; } }
   .node .title{font-size:13.5px; font-weight:600; margin-left:8px; line-height:1.3; word-break:break-word;}
   .node .desc{font-size:11px; color:var(--muted); margin:4px 0 0 8px; line-height:1.35; word-break:break-word;}
@@ -305,7 +305,20 @@ async function writeDriveFile(){
     const ind = document.getElementById('driveStatus');
     if (ind){ ind.textContent='☁️ Conectado'; ind.style.color='#4fd08a'; }
     toast('Guardado en la carpeta de Drive ✔');
-  }catch(e){ toast('No se pudo guardar en la carpeta: '+e.message); }
+  }catch(e){
+    const ind = document.getElementById('driveStatus');
+    const perdio = e && (e.name==='NotAllowedError' || /not allowed|SecurityError/i.test(e.message||''));
+    if (perdio){
+      // el permiso caducó: limpiar y pedir reconexión
+      dirHandle = null;
+      try{ const db=await idb(); db.transaction('cfg','readwrite').objectStore('cfg').delete('drive'); }catch(_){}
+      if (ind){ ind.textContent='☁️ Desconectado'; ind.style.color='#ff6b6b'; }
+      showDriveBtn();
+      toast('Conexión a Drive caducada — dale 🔄 Cargar de Drive de nuevo');
+    } else {
+      toast('No se pudo guardar en la carpeta: '+e.message);
+    }
+  }
 }
 
 /* ---------- utilidades ---------- */
@@ -500,6 +513,9 @@ function updatePositions(){
       const bx = iu*iu*iu*x1 + 3*iu*iu*u*mx + 3*iu*u*u*mx + u*u*u*x2;
       const by = iu*iu*iu*y1 + 3*iu*iu*u*y1 + 3*iu*u*u*y2 + u*u*u*y2;
       pl.setAttribute('cx',bx); pl.setAttribute('cy',by);
+      const pr = progressOf(a);
+      const col = pr>=100 ? '#4fd08a' : (pr<=0 ? '#ff4d4d' : '#f5a623');
+      pl.setAttribute('fill',col); pl.style.color=col;
     }
     const pl2 = pulseEls2[l.id];
     if (pl2){
@@ -510,6 +526,9 @@ function updatePositions(){
       const bx2 = iu2*iu2*iu2*x1 + 3*iu2*iu2*u2*mx + 3*iu2*u2*u2*mx + u2*u2*u2*x2;
       const by2 = iu2*iu2*iu2*y1 + 3*iu2*iu2*u2*y1 + 3*iu2*u2*u2*y2 + u2*u2*u2*y2;
       pl2.setAttribute('cx',bx2); pl2.setAttribute('cy',by2);
+      const pr2 = progressOf(a);
+      const col2 = pr2>=100 ? '#4fd08a' : (pr2<=0 ? '#ff4d4d' : '#f5a623');
+      pl2.setAttribute('fill',col2); pl2.style.color=col2;
     }
   }
 }
@@ -820,7 +839,7 @@ function startMusic(){
   musicStarted = true;
   const ctx = new (window.AudioContext||window.webkitAudioContext)();
   const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
-  master.gain.setTargetAtTime(0.5, ctx.currentTime, 3);
+  master.gain.setTargetAtTime(0.16, ctx.currentTime, 3);
 
   // 1) ruido "agua profunda": ruido marrón filtrado, como estar subacuático
   const bufLen = ctx.sampleRate * 4;
@@ -830,7 +849,7 @@ function startMusic(){
   for (let i=0;i<bufLen;i++){ const w = Math.random()*2-1; last = (last + 0.02*w)/1.02; data[i] = last*3.5; }
   const noise = ctx.createBufferSource(); noise.buffer = buf; noise.loop = true;
   const nFilter = ctx.createBiquadFilter(); nFilter.type='lowpass'; nFilter.frequency.value=320; nFilter.Q.value=0.7;
-  const nGain = ctx.createGain(); nGain.gain.value = 0.35;
+  const nGain = ctx.createGain(); nGain.gain.value = 0.18;
   // la corriente del agua: filtro que respira lento
   const nLfo = ctx.createOscillator(); nLfo.frequency.value = 0.03;
   const nLfoG = ctx.createGain(); nLfoG.gain.value = 180;
@@ -863,11 +882,11 @@ function startMusic(){
       const rev = ctx.createGain(); rev.gain.value = 0.4;
       o.connect(g); g.connect(master);
       const t = ctx.currentTime + k*0.8;
-      g.gain.linearRampToValueAtTime(0.012 + Math.random()*0.01, t+1.2);
+      g.gain.linearRampToValueAtTime(0.006 + Math.random()*0.005, t+1.2);
       g.gain.exponentialRampToValueAtTime(0.0001, t+7);
       o.start(t); o.stop(t+7.5);
     }
-    setTimeout(chime, 7000 + Math.random()*14000);
+    setTimeout(chime, 9000 + Math.random()*18000);
   };
   setTimeout(chime, 3000);
 
@@ -890,7 +909,7 @@ function musicNodeMoved(){
     nF.type='bandpass'; nF.frequency.value = 400 + Math.random()*600; nF.Q.value=2;
     const g = ctx.createGain(); g.gain.value=0;
     audio.noise.connect(nF); nF.connect(g); g.connect(audio.master);
-    g.gain.linearRampToValueAtTime(0.05, t+0.15);
+    g.gain.linearRampToValueAtTime(0.004, t+0.15);
     g.gain.exponentialRampToValueAtTime(0.0001, t+1.5);
     setTimeout(()=>{ try{ audio.noise.disconnect(nF); nF.disconnect(); g.disconnect(); }catch(e){} }, 1800);
   }catch(e){}
@@ -900,7 +919,7 @@ function musicNodeMoved(){
   const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
   const g2 = ctx.createGain(); g2.gain.value=0;
   o.connect(g2); g2.connect(audio.master);
-  g2.gain.linearRampToValueAtTime(0.018, t+0.4);
+  g2.gain.linearRampToValueAtTime(0.003, t+0.4);
   g2.gain.exponentialRampToValueAtTime(0.0001, t+4);
   o.start(t); o.stop(t+4.2);
   // los drones se desplazan levemente y vuelven
