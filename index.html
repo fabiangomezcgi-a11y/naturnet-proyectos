@@ -38,6 +38,17 @@
   .node.multi{border-color:rgba(79,208,138,.6); box-shadow:0 0 0 2px rgba(79,208,138,.25);}
   #marquee{position:absolute; border:1.5px dashed #4fd08a; background:rgba(79,208,138,.10); pointer-events:none; z-index:15; display:none;}
   .node.connect-src{border-color:var(--tarea); box-shadow:0 0 0 3px rgba(245,166,35,.5);}
+  .node .led{
+    position:absolute; right:8px; top:8px; width:9px; height:9px; border-radius:50%;
+  }
+  .node .led.verde{
+    background:#4fd08a; box-shadow:0 0 8px #4fd08a;
+    animation:ledParpadea 1.6s ease-in-out infinite;
+  }
+  .node .led.rojo{
+    background:#ff4d4d; box-shadow:0 0 8px #ff4d4d;
+  }
+  @keyframes ledParpadea{ 0%,100%{opacity:1;} 50%{opacity:.25;} }
   .node .typebar{position:absolute; left:0; top:8px; bottom:8px; width:4px; border-radius:2px; box-shadow:0 0 10px currentColor;}
   .node.madre{border-color:rgba(255,77,77,.55); width:300px; padding:14px;
     background:linear-gradient(135deg, rgba(255,90,90,.14) 0%, rgba(255,255,255,.04) 45%, rgba(255,77,77,.08) 100%), var(--panel);
@@ -393,13 +404,19 @@ function render(){
     if (!el){
       el = document.createElement('div');
       el.className='node'; el.dataset.id=n.id;
-      el.innerHTML = '<div class="typebar"></div><div class="title"></div><div class="desc"></div><div class="prog"><div class="progFill"></div></div><div class="meta"></div><div class="collapseBtn"></div><div class="connDot" title="Arrastra para conectar"></div>';
+      el.innerHTML = '<div class="led"></div><div class="typebar"></div><div class="title"></div><div class="desc"></div><div class="prog"><div class="progFill"></div></div><div class="meta"></div><div class="collapseBtn"></div><div class="connDot" title="Arrastra para conectar"></div>';
       el.addEventListener('pointerdown', ev=>nodePointerDown(ev, n.id));
       el.querySelector('.connDot').addEventListener('pointerdown', ev=>startLinkDrag(ev, n.id));
       world.appendChild(el);
       nodeEls[n.id]=el;
     }
     el.querySelector('.typebar').style.background = n.color || TYPE_COLORS[n.type];
+    const led = el.querySelector('.led');
+    if (n.budget){
+      led.style.display='';
+      led.className = 'led ' + (n.status==='finalizado' ? 'rojo' : 'verde');
+      led.title = n.status==='finalizado' ? 'Pauta terminada' : 'Pauta activa';
+    } else led.style.display='none';
     el.querySelector('.title').textContent = n.title || '(sin título)';
     el.querySelector('.desc').textContent = n.desc;
     el.querySelector('.desc').style.display = n.desc ? '' : 'none';
