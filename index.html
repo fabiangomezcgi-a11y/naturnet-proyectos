@@ -90,11 +90,12 @@
     font-size:11px; line-height:16px; text-align:center; cursor:pointer;
   }
   .node .connDot{
-    position:absolute; right:-7px; bottom:-7px; width:15px; height:15px; border-radius:50%;
-    background:var(--tarea); border:2px solid var(--bg); cursor:crosshair; opacity:.65;
-    transition:opacity .15s, transform .15s;
+    position:absolute; right:-8px; bottom:-8px; width:16px; height:16px; border-radius:50%;
+    background:var(--tarea); border:2px solid var(--bg); cursor:crosshair; opacity:.9;
+    transition:opacity .15s, transform .15s, box-shadow .15s;
+    box-shadow:0 0 6px rgba(245,166,35,.5);
   }
-  .node:hover .connDot{opacity:1;}
+  .node:hover .connDot{opacity:1; transform:scale(1.2); box-shadow:0 0 12px rgba(245,166,35,.9);}
   .node .connDot:hover{transform:scale(1.25);}
   #toolbar{
     position:absolute; top:10px; left:10px; right:10px; display:flex; gap:8px; flex-wrap:wrap;
