@@ -136,6 +136,31 @@
     border-radius:8px; padding:8px 14px; font-size:12.5px; opacity:0; transition:opacity .3s; z-index:20;
   }
   #toast.show{opacity:1;}
+  #sidePanel{
+    position:fixed; left:0; top:0; bottom:0; width:290px; z-index:40;
+    background:var(--glass), rgba(10,16,30,.82);
+    backdrop-filter:blur(18px) saturate(1.3); -webkit-backdrop-filter:blur(18px) saturate(1.3);
+    border-right:1px solid rgba(150,180,255,.15); padding:16px; overflow-y:auto;
+    transform:translateX(-105%); transition:transform .25s;
+    box-shadow:4px 0 24px rgba(0,0,0,.5);
+  }
+  #sidePanel.open{transform:translateX(0);}
+  #sidePanel h2{font-size:15px; margin-bottom:4px;}
+  #sidePanel .sub{font-size:11px; color:var(--muted); margin-bottom:12px;}
+  .ckItem{
+    display:flex; gap:8px; align-items:flex-start; padding:8px 10px; margin-bottom:6px;
+    background:rgba(79,208,138,.08); border:1px solid rgba(79,208,138,.25); border-radius:10px;
+    cursor:pointer; font-size:12.5px;
+  }
+  .ckItem:hover{background:rgba(79,208,138,.16);}
+  .ckItem .ckTitle{flex:1;}
+  .ckItem .ckPath{font-size:10px; color:var(--muted); display:block;}
+  .ckItem .ckX{color:var(--muted); cursor:pointer;}
+  #sideClose{position:absolute; top:10px; right:10px;}
+  .comEntry{background:rgba(255,255,255,.05); border:1px solid rgba(150,180,255,.12);
+    border-radius:8px; padding:6px 8px; margin-top:6px; font-size:12px; position:relative;}
+  .comEntry .comDate{font-size:10px; color:var(--muted); display:block; margin-bottom:2px;}
+  .comEntry .comX{position:absolute; right:6px; top:4px; color:var(--muted); cursor:pointer; font-size:11px;}
   #panelClose{display:none;}
   @media (max-width:700px){
     #app{flex-direction:column;}
@@ -156,6 +181,12 @@
 </style>
 </head>
 <body>
+<div id="sidePanel">
+  <button id="sideClose" onclick="toggleChecklist()">✕</button>
+  <h2>✅ Checklist</h2>
+  <div class="sub">Todo lo que llegó al 100% — clic para ubicarlo en el lienzo</div>
+  <div id="ckList"></div>
+</div>
 <div id="app">
   <div id="canvasWrap">
     <div id="world">
@@ -197,6 +228,7 @@
         <button onclick="pickFolder()" title="Guarda el archivo directamente en una carpeta de Drive">💾 Carpeta Drive</button>
         <button onclick="downloadJSON()">↓ JSON</button>
         <button onclick="uploadJSON()">↑ Abrir JSON</button>
+        <button id="btnChecklist" onclick="toggleChecklist()">✅ Checklist</button>
         <button onclick="exportMarkdown()">📄 Markdown</button>
         <button id="btnMusic" onclick="toggleMusic()">🎵 Música</button>
         <button class="primary" onclick="exportConciliacion()">📊 Conciliación</button>
@@ -245,6 +277,10 @@
           <option value="0">No</option>
           <option value="1">Sí (queda clavado en su lugar)</option>
         </select></div>
+      <div class="field"><label>Comentarios</label>
+        <div id="comList"></div>
+        <textarea id="comNew" placeholder="Escribe un comentario…" style="min-height:50px; margin-top:6px;"></textarea>
+        <button style="margin-top:6px" onclick="addComment()">+ Agregar comentario</button></div>
       <div class="field"><label>Progreso (%) <span id="progMode" style="text-transform:none;"></span></label>
         <input type="range" id="edProg" min="0" max="100" step="5" oninput="setManualProg(this.value)">
         <button style="margin-top:6px" onclick="setManualProg(null)">↺ Progreso automático (por subtareas)</button></div>
@@ -805,6 +841,48 @@ function autoLayout(){
 }
 function expandAll(){ state.nodes.forEach(n=>n.collapsed=false); save(); render(); }
 
+function toggleChecklist(){
+  const p=$('sidePanel');
+  p.classList.toggle('open');
+  if (p.classList.contains('open')) renderChecklist();
+}
+function pathTitle(n){ const parts=[]; let cur=n; while(cur){ parts.unshift(cur.title); cur=nodeById(cur.parentId);} return parts.join(' / '); }
+function renderChecklist(){
+  const list=$('ckList');
+  const done = state.nodes.filter(n=>progressOf(n)>=100);
+  if (!done.length){ list.innerHTML='<div class="hint" style="color:var(--muted)">Aún no hay nodos al 100%.</div>'; return; }
+  list.innerHTML = done.map(n=>
+    '<div class="ckItem" data-ck="'+n.id+'"><span>✔</span><span class="ckTitle">'+n.title+'<span class="ckPath">'+pathTitle(n.parentId?nodeById(n.parentId):n)+'</span></span><span class="ckX" data-x="'+n.id+'">🗑</span></div>'
+  ).join('');
+  list.querySelectorAll('.ckItem').forEach(el=>{
+    el.onclick = e=>{
+      if (e.target.dataset.x){ // quitar de la lista = volver etapa a ejecutado
+        const n = nodeById(e.target.dataset.x);
+        if (n){ n.status='ejecutado'; save(); render(); renderChecklist(); }
+        return;
+      }
+      const n = nodeById(el.dataset.ck);
+      if (!n) return;
+      state.selected = n.id;
+      state.pan = {x: wrap.clientWidth/2 - n.x*state.zoom, y: wrap.clientHeight/2 - n.y*state.zoom};
+      applyTransform(); render();
+      $('sidePanel').classList.remove('open');
+    };
+  });
+}
+function addComment(){
+  const n = nodeById(state.selected); if(!n) return;
+  const txt = $('comNew').value.trim(); if(!txt) return;
+  n.comments = n.comments||[];
+  n.comments.push({t:txt, d:new Date().toLocaleString('es-CO')});
+  $('comNew').value='';
+  save(); render();
+}
+function delComment(i){
+  const n = nodeById(state.selected); if(!n||!n.comments) return;
+  n.comments.splice(i,1); save(); render();
+}
+
 /* ---------- panel ---------- */
 function refreshPanel(){
   const n = nodeById(state.selected);
@@ -837,6 +915,10 @@ function refreshPanel(){
   $('edDays').value = n.days==null?'':n.days;
   $('edOwn').value = n.own==null?'':n.own;
   $('edDate').value = n.date||'';
+  const comList=$('comList');
+  comList.innerHTML = (n.comments||[]).map((c,i)=>
+    '<div class="comEntry"><span class="comDate">'+c.d+'</span>'+c.t.replace(/</g,'&lt;')+'<span class="comX" onclick="delComment('+i+')">✕</span></div>'
+  ).join('');
   $('edFixed').value = n.fixed ? '1' : '0';
   $('edProg').value = progressOf(n);
   $('progMode').textContent = n.manualProg!=null ? '(manual)' : '(automático)';
