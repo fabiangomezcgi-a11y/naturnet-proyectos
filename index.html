@@ -682,14 +682,14 @@ function nodePointerDown(ev, id){
     // el madre es anclado: no lo mueve la física, pero se puede reposicionar arrastrando
     state.selected=id; render();
     const sx=ev.clientX/state.zoom - n.x, sy=ev.clientY/state.zoom - n.y;
-    const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; updatePositions(); };
+    const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; updatePositions(); musicNodeMoved(); };
     const up = ()=>{ n.x = Math.round(n.x); n.y = Math.round(n.y); save(); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
     window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
     return;
   }
   state.selected=id; render();
   const sx=ev.clientX/state.zoom - n.x, sy=ev.clientY/state.zoom - n.y;
-  const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; n.vx=0; n.vy=0; updatePositions(); };
+  const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; n.vx=0; n.vy=0; updatePositions(); musicNodeMoved(); };
   const up = ()=>{ save(); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
   window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
 }
@@ -804,6 +804,7 @@ function isDescendant(nodeId, ancestorId){
 
 /* ---------- música meditativa generativa (Web Audio) ---------- */
 let audio = null;
+let musicStarted = false;
 function toggleMusic(){
   const btn = $('btnMusic');
   if (audio){ // apagar
@@ -812,6 +813,11 @@ function toggleMusic(){
     audio = null; btn.classList.remove('active'); btn.textContent='🎵 Música';
     return;
   }
+  startMusic();
+}
+function startMusic(){
+  if (musicStarted) return;
+  musicStarted = true;
   const ctx = new (window.AudioContext||window.webkitAudioContext)();
   const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
   master.gain.setTargetAtTime(0.12, ctx.currentTime, 2);
@@ -845,7 +851,33 @@ function toggleMusic(){
   };
   shimmer();
   audio = {ctx, master, oscs};
-  btn.classList.add('active'); btn.textContent='🎵 Silencio';
+  const btn = $('btnMusic');
+  if (btn){ btn.classList.add('active'); btn.textContent='🎵 Silencio'; btn.onclick = null; }
+}
+// activación automática al primer clic/toque (política de autoplay de los navegadores)
+window.addEventListener('pointerdown', function firstTouch(){
+  window.removeEventListener('pointerdown', firstTouch);
+  startMusic();
+});
+// cambio sutil en la música cada vez que se mueve un nodo
+function musicNodeMoved(){
+  if (!audio) return;
+  const t = audio.ctx.currentTime;
+  // leve elevación de brillo
+  audio.master.gain.setTargetAtTime(0.16, t, 0.3);
+  audio.master.gain.setTargetAtTime(0.12, t+2, 1.5);
+  // campanita inmediata, nota aleatoria
+  const notes = [659.25, 880, 987.77, 1318.5, 523.25];
+  const f = notes[Math.floor(Math.random()*notes.length)];
+  const o = audio.ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
+  const g = audio.ctx.createGain(); g.gain.value=0;
+  o.connect(g); g.connect(audio.master);
+  g.gain.linearRampToValueAtTime(0.025, t+0.3);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+2.5);
+  o.start(t); o.stop(t+2.7);
+  // respiración más rápida por un instante
+  audio.oscs.forEach(o=>{ o.detune.setTargetAtTime((Math.random()-0.5)*10, t, 0.5); });
+  setTimeout(()=>{ audio && audio.oscs.forEach(o=>o.detune.setTargetAtTime((Math.random()-0.5)*6, audio.ctx.currentTime, 1.5)); }, 2500);
 }
 
 /* ---------- archivo / Drive ---------- */
