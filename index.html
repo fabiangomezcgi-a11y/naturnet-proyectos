@@ -980,8 +980,19 @@ async function tryConnectDrive(){
   dirHandle = h;
   let p = await h.queryPermission({mode:'readwrite'});
   if (p==='granted'){ await loadFromDrive(); return; }
-  // el navegador exige un clic del usuario para pedir permiso: mostramos el botón
+  // permiso caducado: al PRIMER CLIC en cualquier parte de la página se reconecta solo
   showDriveBtn();
+  const reconnect = async ()=>{
+    window.removeEventListener('pointerdown', reconnect);
+    try{
+      const perm = await dirHandle.requestPermission({mode:'readwrite'});
+      if (perm==='granted'){
+        await loadFromDrive();
+        const b=document.getElementById('btnDriveLoad'); if(b) b.remove();
+      } else showDriveBtn();
+    }catch(e){ showDriveBtn(); }
+  };
+  window.addEventListener('pointerdown', reconnect);
 }
 function downloadJSON(){
   const blob = new Blob([JSON.stringify({nodes:state.nodes, links:state.links, updatedAt:new Date().toISOString()},null,2)],{type:'application/json'});
