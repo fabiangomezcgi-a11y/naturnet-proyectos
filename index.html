@@ -265,7 +265,10 @@ function seed(){
 /* ---------- persistencia ---------- */
 function save(){
   localStorage.setItem('naturnet2027-v4', JSON.stringify({nodes:state.nodes, links:state.links}));
-  if (dirHandle) writeDriveFile();
+  if (dirHandle){
+    clearTimeout(save._t);
+    save._t = setTimeout(writeDriveFile, 1000);
+  }
 }
 function load(){
   try{
@@ -292,7 +295,9 @@ async function writeDriveFile(){
     const rw = await rf.createWritable();
     await rw.write(JSON.stringify({nodes:state.nodes, links:state.links, updatedAt:new Date().toISOString()}, null, 2));
     await rw.close();
-    toast('Guardado en la carpeta de Drive ✔ (principal + respaldo del día)');
+    const ind = document.getElementById('driveStatus');
+    if (ind){ ind.textContent='☁️ Conectado'; ind.style.color='#4fd08a'; }
+    toast('Guardado en la carpeta de Drive ✔');
   }catch(e){ toast('No se pudo guardar en la carpeta: '+e.message); }
 }
 
@@ -756,6 +761,9 @@ function showDriveBtn(){
     await loadFromDrive(); b.remove();
   };
   document.querySelector('#toolbar .group:last-child').appendChild(b);
+  const ind=document.createElement('span'); ind.id='driveStatus';
+  ind.style.cssText='font-size:11px; color:#8b97b0; align-self:center;';
+  document.querySelector('#toolbar .group:last-child').appendChild(ind);
 }
 async function tryConnectDrive(){
   const h = await getHandle();
