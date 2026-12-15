@@ -299,6 +299,7 @@
       <div class="field"><label>Proyecto padre (desglosar)</label>
         <select id="edParent" onchange="updateSel('parentId', this.value)"></select></div>
       <button onclick="addChildOfSelected()">+ Hijo (subtarea)</button>
+      <button id="btnTerminado" onclick="toggleTerminado()">📁 Guardar en carpeta "terminados"</button>
       <button class="danger" onclick="deleteSelected()">🗑 Eliminar nodo</button>
     </div>
   </div>
@@ -909,6 +910,24 @@ function addComment(){
   $('comNew').value='';
   save(); render();
 }
+async function toggleTerminado(){
+  const n = nodeById(state.selected); if(!n) return;
+  if (!dirHandle){ toast('Primero conecta la carpeta de Drive (💾 o 🔄)'); return; }
+  try{
+    const sub = await dirHandle.getDirectoryHandle('terminados', {create:true});
+    const fname = (n.title||'nodo').replace(/[\\/:*?"<>|]/g,'_') + '.json';
+    if (n.status==='finalizado'){
+      const fh = await sub.getFileHandle(fname, {create:true});
+      const w = await fh.createWritable();
+      await w.write(JSON.stringify({nodo:n, comentarios:n.comments||[], hijos:childrenOf(n.id), cerradaEn:new Date().toISOString(), cerradoPor:getMyName()}, null, 2));
+      await w.close();
+      toast('Proyecto guardado en la carpeta "terminados" ✔');
+    } else {
+      await sub.removeEntry(fname);
+      toast('Removido de la carpeta "terminados"');
+    }
+  }catch(e){ toast('Error con la carpeta: '+e.message); }
+}
 function delComment(i){
   const n = nodeById(state.selected); if(!n||!n.comments) return;
   n.comments.splice(i,1); save(); render();
@@ -928,6 +947,8 @@ function refreshPanel(){
   if (!n) return;
   $('edTitle').value=n.title; $('edDesc').value=n.desc;
   $('edType').value=n.type; $('edStatus').value=n.status;
+  const bt=$('btnTerminado');
+  if (bt) bt.textContent = n.status==='finalizado' ? '📂 Está en "terminados" — clic para quitar' : '📁 Guardar en carpeta "terminados"';
   const tgWrap = $('edTags');
   tgWrap.innerHTML='';
   for (const t of TAGS){
