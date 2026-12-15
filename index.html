@@ -300,6 +300,7 @@
         <select id="edParent" onchange="updateSel('parentId', this.value)"></select></div>
       <button onclick="addChildOfSelected()">+ Hijo (subtarea)</button>
       <button id="btnTerminado" onclick="toggleTerminado()">📁 Guardar en carpeta "terminados"</button>
+      <button id="btnVerTerm" onclick="mostrarTerminados()">📂 Ver proyectos guardados en "terminados"</button>
       <button class="danger" onclick="deleteSelected()">🗑 Eliminar nodo</button>
     </div>
   </div>
@@ -385,12 +386,28 @@ async function writeDriveFile(){
     const roto = esRoto(e);
     const perdio = e && (e.name==='NotAllowedError' || /not allowed|SecurityError/i.test(e.message||''));
     if (perdio || roto){
-      // el permiso caducó: limpiar y pedir reconexión
-      dirHandle = null;
-      try{ const db=await idb(); db.transaction('cfg','readwrite').objectStore('cfg').delete('drive'); }catch(_){}
+      // no se borra el handle: solo se pide reconectar al primer clic (conexión única permanente)
       if (ind){ ind.textContent='☁️ Desconectado'; ind.style.color='#ff6b6b'; }
       showDriveBtn();
-      toast(roto ? 'La carpeta de Drive ya no existe en esa ruta (¿se movió/renombró o Drive está sin sincronizar?). Elige la carpeta de nuevo con 🔄' : 'Conexión a Drive caducada — dale 🔄 Cargar de Drive de nuevo');
+      if (!window._reconActivo){
+        window._reconActivo = true;
+        const reconnect = async ()=>{
+          window.removeEventListener('pointerdown', reconnect);
+          window._reconActivo = false;
+          try{
+            const h = await getHandle();
+            if (!h){ showDriveBtn(); return; }
+            dirHandle = h;
+            const perm = await dirHandle.requestPermission({mode:'readwrite'});
+            if (perm==='granted'){
+              await loadFromDrive();
+              if (dirHandle){ const b=document.getElementById('btnDriveLoad'); if(b) b.remove(); }
+            } else showDriveBtn();
+          }catch(e){ showDriveBtn(); }
+        };
+        window.addEventListener('pointerdown', reconnect);
+      }
+      toast(roto ? 'La carpeta de Drive ya no está disponible en esa ruta (¿se movió/renombró o Drive está sin sincronizar?). Dale 🔄 y, si pide elegir carpeta, elige la misma de siempre' : 'Conexión a Drive caducada — dale 🔄 Cargar de Drive (un clic y vuelve sola, no hay que elegir carpeta de nuevo)');
     } else {
       toast('No se pudo guardar en la carpeta: '+e.message);
     }
@@ -922,15 +939,85 @@ async function toggleTerminado(){
       const w = await fh.createWritable();
       await w.write(JSON.stringify({nodo:n, comentarios:n.comments||[], hijos:childrenOf(n.id), cerradaEn:new Date().toISOString(), cerradoPor:getMyName()}, null, 2));
       await w.close();
+      // si el nodo se renombró, borrar el archivo viejo con el nombre anterior (evita duplicados)
+      try{ for await (const [nm, h] of sub.entries()){ if (!nm.endsWith('.json') || nm===fname) continue;
+        try{ const d = JSON.parse(await (await (await h.getFile()).text())); if (d.nodo && d.nodo.id===n.id) await sub.removeEntry(nm); }catch(_){}
+      } }catch(_){}
       toast('Proyecto guardado en la carpeta "terminados" ✔');
     } else {
-      await sub.removeEntry(fname);
+      try{ await sub.removeEntry(fname); }catch(_){}
       toast('Removido de la carpeta "terminados"');
     }
   }catch(e){
     if (esRoto(e)){ await romperDrive(); return; }
     toast('Error con la carpeta: '+e.message);
   }
+}
+async function _listaTerminados(){
+  if (!dirHandle){ toast('Primero conecta la carpeta de Drive (💾 o 🔄)'); return null; }
+  let sub;
+  try{ sub = await dirHandle.getDirectoryHandle('terminados'); }
+  catch(e){ toast('Aún no hay carpeta "terminados" — se creará al primer guardado'); return null; }
+  const nombres=[];
+  try{ for await (const [nm] of sub.entries()) nombres.push(nm); }
+  catch(e){ toast('Error leyendo la carpeta: '+e.message); return null; }
+  return {sub, nombres};
+}
+async function mostrarTerminados(){
+  const r = await _listaTerminados(); if(!r) return;
+  const {sub, nombres} = r;
+  const items = [];
+  for (const nm of nombres){
+    if (!nm.endsWith('.json')) continue;
+    try{
+      const fh = await sub.getFileHandle(nm);
+      const d = JSON.parse(await (await fh.getFile()).text());
+      items.push({nm, d});
+    }catch(e){}
+  }
+  if (!items.length){ toast('La carpeta "terminados" está vacía'); return; }
+  const viejo = document.getElementById('ovTerminados'); if (viejo) viejo.remove();
+  const ov = document.createElement('div'); ov.id='ovTerminados';
+  ov.style.cssText='position:fixed; inset:0; background:rgba(0,0,0,.72); z-index:9999; display:flex; align-items:center; justify-content:center;';
+  const filas = items.map((it,i)=>{
+    const n = it.d.nodo||{};
+    const titulo = n.title || it.nm.replace(/\.json$/,'');
+    const quien = it.d.cerradoPor||'?';
+    const cuando = it.d.cerradaEn ? new Date(it.d.cerradaEn).toLocaleString('es-CO') : '';
+    const enTabla = state.nodes.some(x=>x.id===n.id);
+    const btns =
+      (enTabla ? '<button data-ir="'+i+'">🎯 Ver en el tablero</button>' : '') +
+      '<button data-quitar="'+i+'">🗑 Quitar de terminados</button>';
+    return '<div style="padding:12px;margin-bottom:10px;border:1px solid #2c3a5c;border-radius:10px;background:#111a30">'+
+      '<div style="font-weight:bold;font-size:14px;margin-bottom:4px">'+String(titulo).replace(/</g,'&lt;')+'</div>'+
+      '<div style="font-size:11px;color:#8b97b0">cerrado por '+String(quien).replace(/</g,'&lt;')+(cuando?' · '+cuando:'')+'</div>'+
+      '<div style="margin-top:8px;display:flex;gap:8px">'+btns+'</div></div>';
+  }).join('');
+  ov.innerHTML = '<div style="background:#0d1428;border:1px solid #2c3a5c;border-radius:14px;padding:18px;max-width:520px;width:92%;max-height:80vh;overflow:auto">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b>📁 Proyectos en "terminados" ('+items.length+')</b><button id="cerrarOvTerm" style="background:none;border:none;color:#8b97b0;font-size:18px;cursor:pointer">✕</button></div>'+filas+'</div>';
+  document.body.appendChild(ov);
+  ov.addEventListener('click', ev=>{
+    if (ev.target===ov){ ov.remove(); return; }
+    const ir = ev.target.closest('[data-ir]');
+    if (ir){
+      const it = items[+ir.dataset.ir]; const n = it && it.d.nodo;
+      const nodo = n && state.nodes.find(x=>x.id===n.id);
+      if (nodo){
+        ov.remove();
+        state.selected=nodo.id; state.found=nodo.id;
+        state.pan={x:wrap.clientWidth/2-nodo.x*state.zoom, y:wrap.clientHeight/2-nodo.y*state.zoom};
+        applyTransform(); render(); $('panel').classList.add('forceOpen');
+      } else toast('Ese proyecto ya no está en el tablero actual (¿cargaste un archivo más nuevo?)');
+      return;
+    }
+    const quitar = ev.target.closest('[data-quitar]');
+    if (quitar){
+      const it = items[+quitar.dataset.quitar]; if (!it) return;
+      if (!confirm('¿Quitar "'+(it.d.nodo&&it.d.nodo.title||it.nm)+'" de la carpeta terminados?')) return;
+      sub.removeEntry(it.nm).then(()=>{ toast('Quitado de "terminados" ✔'); ov.remove(); mostrarTerminados(); }).catch(e=>toast('No se pudo quitar: '+e.message));
+    }
+  });
+  document.getElementById('cerrarOvTerm').onclick = ()=>ov.remove();
 }
 function delComment(i){
   const n = nodeById(state.selected); if(!n||!n.comments) return;
@@ -1117,12 +1204,30 @@ async function saveHandle(h){ try{ const db=await idb(); const tx=db.transaction
 async function getHandle(){ try{ const db=await idb(); return await new Promise(res=>{ const rq=db.transaction('cfg').objectStore('cfg').get('drive'); rq.onsuccess=()=>res(rq.result||null); rq.onerror=()=>res(null); }); }catch(e){ return null; } }
 function esRoto(e){ return !!(e && e.name==='NotFoundError'); }
 async function romperDrive(){
+  // no se borra el handle guardado: solo se marca desconectado y se reconecta al primer clic
   dirHandle = null;
-  try{ const db=await idb(); db.transaction('cfg','readwrite').objectStore('cfg').delete('drive'); }catch(_){}
   const ind=document.getElementById('driveStatus');
   if (ind){ ind.textContent='☁️ Desconectado'; ind.style.color='#ff6b6b'; }
   showDriveBtn();
-  toast('La carpeta de Drive ya no existe en esa ruta (¿se movió/renombró o Drive está sin sincronizar?). Elige la carpeta de nuevo con 🔄');
+  if (!window._reconActivo){
+    window._reconActivo = true;
+    const reconnect = async ()=>{
+      window.removeEventListener('pointerdown', reconnect);
+      window._reconActivo = false;
+      try{
+        const h = await getHandle();
+        if (!h){ showDriveBtn(); return; }
+        dirHandle = h;
+        const perm = await dirHandle.requestPermission({mode:'readwrite'});
+        if (perm==='granted'){
+          await loadFromDrive();
+          if (dirHandle){ const b=document.getElementById('btnDriveLoad'); if(b) b.remove(); }
+        } else showDriveBtn();
+      }catch(e){ showDriveBtn(); }
+    };
+    window.addEventListener('pointerdown', reconnect);
+  }
+  toast('La carpeta de Drive ya no está disponible en esa ruta (¿se movió/renombró o Drive está sin sincronizar?). Dale 🔄 y, si pide elegir carpeta, elige la misma de siempre');
 }
 async function loadFromDrive(){
   try{
@@ -1166,7 +1271,8 @@ async function tryConnectDrive(){
   const h = await getHandle();
   if (!h){ showDriveBtn(); return; }
   dirHandle = h;
-  let p = await h.queryPermission({mode:'readwrite'});
+  let p;
+  try{ p = await h.queryPermission({mode:'readwrite'}); }catch(e){ await romperDrive(); return; }
   if (p==='granted'){ await loadFromDrive(); return; }
   // permiso caducado: al PRIMER CLIC en cualquier parte de la página se reconecta solo
   showDriveBtn();
