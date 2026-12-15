@@ -829,7 +829,8 @@ function toggleMusic(){
   if (audio){ // apagar
     try{ audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.8);
       setTimeout(()=>{ try{audio.ctx.close();}catch(e){} }, 2000); }catch(e){}
-    audio = null; btn.classList.remove('active'); btn.textContent='🎵 Música';
+    audio = null; musicStarted = false;
+    btn.classList.remove('active'); btn.textContent='🎵 Música';
     return;
   }
   startMusic();
@@ -892,10 +893,11 @@ function startMusic(){
 
   audio = {ctx, master, oscs, noise};
   const btn = $('btnMusic');
-  if (btn){ btn.classList.add('active'); btn.textContent='🎵 Silencio'; btn.onclick = null; }
+  if (btn){ btn.classList.add('active'); btn.textContent='🎵 Silencio'; }
 }
 // activación automática al primer clic/toque (política de autoplay de los navegadores)
-window.addEventListener('pointerdown', function firstTouch(){
+window.addEventListener('pointerdown', function firstTouch(e){
+  if (e.target.closest('#btnMusic')) return; // el botón ya maneja su propio toggle
   window.removeEventListener('pointerdown', firstTouch);
   startMusic();
 });
