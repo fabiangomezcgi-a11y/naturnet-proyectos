@@ -270,7 +270,11 @@ function save(){
 function load(){
   try{
     const raw = localStorage.getItem('naturnet2027-v4');
-    if (raw){ const d = JSON.parse(raw); state.nodes = d.nodes||[]; state.links = d.links||[]; }
+    if (raw){ const d = JSON.parse(raw); state.nodes = d.nodes||[]; state.links = d.links||[];
+      // migración: el nodo madre Naturnet siempre rojo y fijo
+      const madre = state.nodes.find(n=>n.id==='p0' || (!n.parentId && n.type==='proyecto'));
+      if (madre){ madre.color = madre.color || '#ff4d4d'; madre.fixed = true; }
+    }
     else seed();
   }catch(e){ seed(); }
 }
