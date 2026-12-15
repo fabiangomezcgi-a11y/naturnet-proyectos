@@ -280,6 +280,9 @@ function load(){
     }
     else seed();
   }catch(e){ seed(); }
+  // el madre siempre centrado y sólido
+  const m = state.nodes.find(n=>n.fixed);
+  if (m){ m.x = Math.round(m.x); m.y = Math.round(m.y); }
 }
 async function writeDriveFile(){
   if (!dirHandle) return;
@@ -371,6 +374,7 @@ function render(){
     // las tarjetas crecen con su contenido; el lienzo las dibuja una vez más cuando cambian
     const h = el.offsetHeight;
     if (h !== (el._lastH||0)){ el._lastH = h; requestAnimationFrame(updatePositions); }
+    if (n.ph==null) n.ph = Math.random()*6.28;
     const pr = progressOf(n);
     el.querySelector('.progFill').style.width = pr+'%';
     el.classList.toggle('selected', state.selected===n.id);
@@ -429,10 +433,42 @@ function applyTransform(){
 
 /* ---------- posiciones y conexión manual ---------- */
 function nodeH(n){ const el = nodeEls[n.id]; return (el && el.offsetHeight) || NODE_H; }
+
+/* ---------- física neuronal: el madre fijo, los demás orbitan ---------- */
+const REP=26000, SPRING=0.012, GRAV=0.0045, DAMP=0.9, WOB=0.0005;
+let simT = 0;
+function physics(){
+  const vis = visibleNodes();
+  const madre = vis.find(n=>n.fixed);
+  simT += 0.016;
+  for (let i=0;i<vis.length;i++){
+    const a = vis[i]; if (a.fixed) continue;
+    if (a.ph==null) a.ph = Math.random()*6.28;
+    for (let j=i+1;j<vis.length;j++){
+      const b = vis[j]; if (b.fixed) continue;
+      let dx=b.x-a.x, dy=b.y-a.y; let d2=dx*dx+dy*dy; if (d2<1){dx=Math.random()-.5;dy=Math.random()-.5;d2=1;}
+      const d=Math.sqrt(d2), f=REP/d2, fx=f*dx/d, fy=f*dy/d;
+      a.vx=(a.vx||0)-fx; a.vy=(a.vy||0)-fy;
+      b.vx=(b.vx||0)+fx; b.vy=(b.vy||0)+fy;
+    }
+    // resorte suave hacia el madre
+    if (madre){
+      const dx=madre.x-a.x, dy=madre.y-a.y, d=Math.sqrt(dx*dx+dy*dy)||1;
+      const f=SPRING*(d-280);
+      a.vx=(a.vx||0)+f*dx/d; a.vy=(a.vy||0)+f*dy/d;
+    }
+    // deriva orgánica
+    const ph=(a.ph||0);
+    a.vx=(a.vx||0)+Math.sin(simT*1.3+ph)*0.02+((madre?madre.x:0)-a.x)*GRAV;
+    a.vy=(a.vy||0)+Math.cos(simT*1.1+ph)*0.02+((madre?madre.y:0)-a.y)*GRAV;
+    a.vx*=DAMP; a.vy*=DAMP;
+    a.x+=a.vx; a.y+=a.vy;
+  }
+}
 function updatePositions(){
   for (const n of state.nodes){
     const el = nodeEls[n.id]; if(!el) continue;
-    el.style.left = n.x+'px'; el.style.top = n.y+'px';
+    el.style.left = Math.round(n.x)+'px'; el.style.top = Math.round(n.y)+'px';
   }
   const OFF = 5000;
   for (const l of state.links){
@@ -562,6 +598,13 @@ const endPtr = ev=>{ ptrs.delete(ev.pointerId); pinchDist=null; };
 window.addEventListener('pointerup', endPtr);
 window.addEventListener('pointercancel', endPtr);
 
+/* ---------- bucle de animación ---------- */
+function loop(){
+  physics();
+  updatePositions();
+  requestAnimationFrame(loop);
+}
+
 /* ---------- interacción lienzo ---------- */
 wrap.addEventListener('pointerdown', ev=>{
   if (ev.target.closest('.node') || ev.target.closest('#toolbar')) return;
@@ -607,7 +650,7 @@ function nodePointerDown(ev, id){
   if (n.fixed){ state.selected=id; render(); toast('Nodo fijo (📌) — desmárcalo en el panel si quieres moverlo'); return; }
   state.selected=id; render();
   const sx=ev.clientX/state.zoom - n.x, sy=ev.clientY/state.zoom - n.y;
-  const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; updatePositions(); };
+  const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; n.vx=0; n.vy=0; updatePositions(); };
   const up = ()=>{ save(); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
   window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
 }
@@ -664,7 +707,7 @@ function autoLayout(){
   const byDepth={};
   state.nodes.forEach(n=>{ (byDepth[depth[n.id]]=byDepth[depth[n.id]]||[]).push(n); });
   Object.keys(byDepth).sort((a,b)=>a-b).forEach(dk=>{
-    byDepth[dk].forEach((n,i)=>{ n.x = -((byDepth[dk].length)*(NODE_W+60))/2 + i*(NODE_W+60); n.y = dk*(NODE_H+70) - 300; });
+    byDepth[dk].forEach((n,i)=>{ n.x = -((byDepth[dk].length)*(NODE_W+60))/2 + i*(NODE_W+60); n.y = dk*(NODE_H+70) - 300; n.vx=0; n.vy=0; });
   });
   state.pan={x:wrap.clientWidth/2, y:120}; state.zoom=1;
   save(); render(); toast('Diagrama ordenado por niveles');
@@ -867,6 +910,7 @@ load();
 render();
 fitView();
 state.selected='p2'; render();
+loop();
 tryConnectDrive().catch(()=>{});
 </script>
 </body>
