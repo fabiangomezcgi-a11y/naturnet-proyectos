@@ -802,14 +802,14 @@ function isDescendant(nodeId, ancestorId){
   return false;
 }
 
-/* ---------- música meditativa generativa (Web Audio) ---------- */
+/* ---------- música espacial inmersiva (Web Audio) ---------- */
 let audio = null;
 let musicStarted = false;
 function toggleMusic(){
   const btn = $('btnMusic');
   if (audio){ // apagar
-    try{ audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.5);
-      setTimeout(()=>{ try{audio.ctx.close();}catch(e){} }, 1500); }catch(e){}
+    try{ audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.8);
+      setTimeout(()=>{ try{audio.ctx.close();}catch(e){} }, 2000); }catch(e){}
     audio = null; btn.classList.remove('active'); btn.textContent='🎵 Música';
     return;
   }
@@ -820,37 +820,58 @@ function startMusic(){
   musicStarted = true;
   const ctx = new (window.AudioContext||window.webkitAudioContext)();
   const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
-  master.gain.setTargetAtTime(0.12, ctx.currentTime, 2);
-  // pad grave: acorde suspendido que respira
-  const freqs = [110, 164.81, 220, 329.63];
-  const oscs = freqs.map((f,i)=>{
-    const o = ctx.createOscillator(); o.type = i<2 ? 'sine' : 'triangle';
-    o.frequency.value = f; o.detune.value = (Math.random()-0.5)*6;
-    const g = ctx.createGain(); g.gain.value = 0.25/(i+1);
-    // respiración lenta e independiente por voz
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.05 + Math.random()*0.08;
-    const lfoG = ctx.createGain(); lfoG.gain.value = 0.10/(i+1);
+  master.gain.setTargetAtTime(0.5, ctx.currentTime, 3);
+
+  // 1) ruido "agua profunda": ruido marrón filtrado, como estar subacuático
+  const bufLen = ctx.sampleRate * 4;
+  const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  let last = 0;
+  for (let i=0;i<bufLen;i++){ const w = Math.random()*2-1; last = (last + 0.02*w)/1.02; data[i] = last*3.5; }
+  const noise = ctx.createBufferSource(); noise.buffer = buf; noise.loop = true;
+  const nFilter = ctx.createBiquadFilter(); nFilter.type='lowpass'; nFilter.frequency.value=320; nFilter.Q.value=0.7;
+  const nGain = ctx.createGain(); nGain.gain.value = 0.35;
+  // la corriente del agua: filtro que respira lento
+  const nLfo = ctx.createOscillator(); nLfo.frequency.value = 0.03;
+  const nLfoG = ctx.createGain(); nLfoG.gain.value = 180;
+  nLfo.connect(nLfoG); nLfoG.connect(nFilter.frequency);
+  noise.connect(nFilter); nFilter.connect(nGain); nGain.connect(master);
+  noise.start(); nLfo.start();
+
+  // 2) drones espaciales profundos: dos voces graves desafinadas entre sí (batido lento)
+  const drones = [[55,'sine',0.16],[55.3,'sine',0.12],[110,'triangle',0.05],[164.8,'sine',0.03]];
+  const oscs = [];
+  for (const [f,type,g0] of drones){
+    const o = ctx.createOscillator(); o.type=type; o.frequency.value=f;
+    const g = ctx.createGain(); g.gain.value=g0;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.02 + Math.random()*0.05;
+    const lfoG = ctx.createGain(); lfoG.gain.value = g0*0.6;
     lfo.connect(lfoG); lfoG.connect(g.gain);
     o.connect(g); g.connect(master);
-    o.start(); lfo.start();
-    return o;
-  });
-  // brillo aleatorio ocasional (campanita suave)
-  const shimmer = ()=>{
+    o.start(); lfo.start(); oscs.push(o);
+  }
+
+  // 3) campanitas angelicales lejanas y muy sutiles, a veces dobles
+  const chime = ()=>{
     if (!audio) return;
-    const notes = [659.25, 880, 987.77, 1318.5];
-    const f = notes[Math.floor(Math.random()*notes.length)];
-    const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
-    const g = ctx.createGain(); g.gain.value=0;
-    o.connect(g); g.connect(master);
-    const t = ctx.currentTime;
-    g.gain.linearRampToValueAtTime(0.03, t+0.8);
-    g.gain.exponentialRampToValueAtTime(0.0001, t+4);
-    o.start(t); o.stop(t+4.2);
-    setTimeout(shimmer, 4000 + Math.random()*9000);
+    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+    const n = 1 + (Math.random()<0.3 ? 1 : 0);
+    for (let k=0;k<n;k++){
+      const f = notes[Math.floor(Math.random()*notes.length)] * (Math.random()<0.5?1:0.5);
+      const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
+      const g = ctx.createGain(); g.gain.value=0;
+      const rev = ctx.createGain(); rev.gain.value = 0.4;
+      o.connect(g); g.connect(master);
+      const t = ctx.currentTime + k*0.8;
+      g.gain.linearRampToValueAtTime(0.012 + Math.random()*0.01, t+1.2);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+7);
+      o.start(t); o.stop(t+7.5);
+    }
+    setTimeout(chime, 7000 + Math.random()*14000);
   };
-  shimmer();
-  audio = {ctx, master, oscs};
+  setTimeout(chime, 3000);
+
+  audio = {ctx, master, oscs, noise};
   const btn = $('btnMusic');
   if (btn){ btn.classList.add('active'); btn.textContent='🎵 Silencio'; btn.onclick = null; }
 }
@@ -859,25 +880,32 @@ window.addEventListener('pointerdown', function firstTouch(){
   window.removeEventListener('pointerdown', firstTouch);
   startMusic();
 });
-// cambio sutil en la música cada vez que se mueve un nodo
+// respuesta sutil al tocar/mover un nodo: burbuja acuática + nota angelical
 function musicNodeMoved(){
   if (!audio) return;
-  const t = audio.ctx.currentTime;
-  // leve elevación de brillo
-  audio.master.gain.setTargetAtTime(0.16, t, 0.3);
-  audio.master.gain.setTargetAtTime(0.12, t+2, 1.5);
-  // campanita inmediata, nota aleatoria
-  const notes = [659.25, 880, 987.77, 1318.5, 523.25];
+  const ctx = audio.ctx, t = ctx.currentTime;
+  // burbuja: sube el filtro del agua un instante (como una corriente)
+  try{
+    const nF = audio.noise.context.createBiquadFilter();
+    nF.type='bandpass'; nF.frequency.value = 400 + Math.random()*600; nF.Q.value=2;
+    const g = ctx.createGain(); g.gain.value=0;
+    audio.noise.connect(nF); nF.connect(g); g.connect(audio.master);
+    g.gain.linearRampToValueAtTime(0.05, t+0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+1.5);
+    setTimeout(()=>{ try{ audio.noise.disconnect(nF); nF.disconnect(); g.disconnect(); }catch(e){} }, 1800);
+  }catch(e){}
+  // nota angelical muy suave, octava alta
+  const notes = [1046.5, 1318.5, 1568, 1975.5];
   const f = notes[Math.floor(Math.random()*notes.length)];
-  const o = audio.ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
-  const g = audio.ctx.createGain(); g.gain.value=0;
-  o.connect(g); g.connect(audio.master);
-  g.gain.linearRampToValueAtTime(0.025, t+0.3);
-  g.gain.exponentialRampToValueAtTime(0.0001, t+2.5);
-  o.start(t); o.stop(t+2.7);
-  // respiración más rápida por un instante
-  audio.oscs.forEach(o=>{ o.detune.setTargetAtTime((Math.random()-0.5)*10, t, 0.5); });
-  setTimeout(()=>{ audio && audio.oscs.forEach(o=>o.detune.setTargetAtTime((Math.random()-0.5)*6, audio.ctx.currentTime, 1.5)); }, 2500);
+  const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
+  const g2 = ctx.createGain(); g2.gain.value=0;
+  o.connect(g2); g2.connect(audio.master);
+  g2.gain.linearRampToValueAtTime(0.018, t+0.4);
+  g2.gain.exponentialRampToValueAtTime(0.0001, t+4);
+  o.start(t); o.stop(t+4.2);
+  // los drones se desplazan levemente y vuelven
+  audio.oscs.forEach(o=>{ o.detune.setTargetAtTime((Math.random()-0.5)*14, t, 0.4); });
+  setTimeout(()=>{ if(audio) audio.oscs.forEach(o=>o.detune.setTargetAtTime(0, audio.ctx.currentTime, 2)); }, 2000);
 }
 
 /* ---------- archivo / Drive ---------- */
