@@ -169,6 +169,7 @@
         <button onclick="downloadJSON()">↓ JSON</button>
         <button onclick="uploadJSON()">↑ Abrir JSON</button>
         <button onclick="exportMarkdown()">📄 Markdown</button>
+        <button id="btnMusic" onclick="toggleMusic()">🎵 Música</button>
         <button class="primary" onclick="exportConciliacion()">📊 Conciliación</button>
       </div>
     </div>
@@ -799,6 +800,52 @@ function isDescendant(nodeId, ancestorId){
   let cur = nodeById(nodeId);
   while (cur && cur.parentId){ cur = nodeById(cur.parentId); if (cur.id===ancestorId) return true; }
   return false;
+}
+
+/* ---------- música meditativa generativa (Web Audio) ---------- */
+let audio = null;
+function toggleMusic(){
+  const btn = $('btnMusic');
+  if (audio){ // apagar
+    try{ audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.5);
+      setTimeout(()=>{ try{audio.ctx.close();}catch(e){} }, 1500); }catch(e){}
+    audio = null; btn.classList.remove('active'); btn.textContent='🎵 Música';
+    return;
+  }
+  const ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+  master.gain.setTargetAtTime(0.12, ctx.currentTime, 2);
+  // pad grave: acorde suspendido que respira
+  const freqs = [110, 164.81, 220, 329.63];
+  const oscs = freqs.map((f,i)=>{
+    const o = ctx.createOscillator(); o.type = i<2 ? 'sine' : 'triangle';
+    o.frequency.value = f; o.detune.value = (Math.random()-0.5)*6;
+    const g = ctx.createGain(); g.gain.value = 0.25/(i+1);
+    // respiración lenta e independiente por voz
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.05 + Math.random()*0.08;
+    const lfoG = ctx.createGain(); lfoG.gain.value = 0.10/(i+1);
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    o.connect(g); g.connect(master);
+    o.start(); lfo.start();
+    return o;
+  });
+  // brillo aleatorio ocasional (campanita suave)
+  const shimmer = ()=>{
+    if (!audio) return;
+    const notes = [659.25, 880, 987.77, 1318.5];
+    const f = notes[Math.floor(Math.random()*notes.length)];
+    const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
+    const g = ctx.createGain(); g.gain.value=0;
+    o.connect(g); g.connect(master);
+    const t = ctx.currentTime;
+    g.gain.linearRampToValueAtTime(0.03, t+0.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+4);
+    o.start(t); o.stop(t+4.2);
+    setTimeout(shimmer, 4000 + Math.random()*9000);
+  };
+  shimmer();
+  audio = {ctx, master, oscs};
+  btn.classList.add('active'); btn.textContent='🎵 Silencio';
 }
 
 /* ---------- archivo / Drive ---------- */
