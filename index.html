@@ -31,6 +31,8 @@
   #marquee{position:absolute; border:1.5px dashed #4fd08a; background:rgba(79,208,138,.12); pointer-events:none; z-index:15; display:none;}
   .node.connect-src{border-color:var(--tarea); box-shadow:0 0 0 3px rgba(245,166,35,.5);}
   .node .typebar{position:absolute; left:0; top:8px; bottom:8px; width:4px; border-radius:2px;}
+  .node.madre{border-color:#ff4d4d; box-shadow:0 0 0 2px rgba(255,77,77,.35);}
+  .node.madre .title{color:#ff6b6b;}
   .node .title{font-size:13.5px; font-weight:600; margin-left:8px; line-height:1.3; word-break:break-word;}
   .node .desc{font-size:11px; color:var(--muted); margin:4px 0 0 8px; line-height:1.35; word-break:break-word;}
   .node .prog{height:5px; background:#0b0f18; border-radius:3px; margin:7px 0 0 8px; overflow:hidden;}
@@ -205,6 +207,11 @@
       <div class="field"><label>Fecha</label>
         <input type="date" id="edDate" onchange="updateSel('date', this.value||null)">
       </div>
+      <div class="field"><label>Nodo fijo (no se mueve)</label>
+        <select id="edFixed" onchange="updateSel('fixed', this.value==='1')">
+          <option value="0">No</option>
+          <option value="1">Sí (queda clavado en su lugar)</option>
+        </select></div>
       <div class="field"><label>Progreso (%) <span id="progMode" style="text-transform:none;"></span></label>
         <input type="range" id="edProg" min="0" max="100" step="5" oninput="setManualProg(this.value)">
         <button style="margin-top:6px" onclick="setManualProg(null)">↺ Progreso automático (por subtareas)</button></div>
@@ -237,7 +244,7 @@ const TAGS = [
 function seed(){
   const mk = (id,type,title,x,y,extra={}) => Object.assign({id,type,title,desc:'',status:'inicio',manualProg:null,collapsed:false,tags:[],budget:null,days:null,own:null,date:null,x,y}, extra);
   state.nodes = [
-    mk('p0','proyecto','Naturnet', 0,-340, {desc:'Cabeza del árbol 2027'}),
+    mk('p0','proyecto','Naturnet', 0,-340, {desc:'Cabeza del árbol 2027', color:'#ff4d4d', fixed:true}),
     mk('p1','proyecto','Marketing', -340,-160, {desc:'Contenido y canales', parentId:'p0'}),
     mk('p2','proyecto','Reels', -620, 20, {desc:'Video corto', parentId:'p1', tags:['ig','tt'], budget:800000, days:15, own:150000, date:'2026-12-01'}),
     mk('p3','proyecto','Carruseles', -340, 20, {desc:'Posts deslizables', parentId:'p1', tags:['ig','fb'], budget:400000, days:10, own:80000, date:'2026-12-05'}),
@@ -348,7 +355,7 @@ function render(){
       world.appendChild(el);
       nodeEls[n.id]=el;
     }
-    el.querySelector('.typebar').style.background = TYPE_COLORS[n.type];
+    el.querySelector('.typebar').style.background = n.color || TYPE_COLORS[n.type];
     el.querySelector('.title').textContent = n.title || '(sin título)';
     el.querySelector('.desc').textContent = n.desc;
     el.querySelector('.desc').style.display = n.desc ? '' : 'none';
@@ -359,10 +366,12 @@ function render(){
     el.querySelector('.progFill').style.width = pr+'%';
     el.classList.toggle('selected', state.selected===n.id);
     el.classList.toggle('multi', state.multi.includes(n.id));
+    el.classList.toggle('madre', !!n.color);
     el.classList.toggle('connect-src', state.connectSrc===n.id);
     el.classList.toggle('done', n.status==='finalizado');
     const kids = childrenOf(n.id).length;
     let meta = '<span class="badge st-'+n.status+'">'+n.status+'</span><span class="badge">'+pr+'%</span>';
+    if (n.fixed) meta += '<span class="badge" title="Nodo fijo">📌</span>';
     for (const t of (n.tags||[])){ const tg = TAGS.find(g=>g.id===t); if (tg) meta += '<span class="badge tag '+t+'">'+tg.label+'</span>'; }
     if (n.budget) meta += '<span class="badge" style="color:#4fd08a">💰 $'+n.budget.toLocaleString('es-CO')+'</span>';
     if (n.own) meta += '<span class="badge" style="color:#f5a623">💵 $'+n.own.toLocaleString('es-CO')+'</span>';
@@ -586,6 +595,7 @@ function nodePointerDown(ev, id){
     return;
   }
   if (ev.detail===2){ state.selected=id; render(); return; }
+  if (n.fixed){ state.selected=id; render(); toast('Nodo fijo (📌) — desmárcalo en el panel si quieres moverlo'); return; }
   state.selected=id; render();
   const sx=ev.clientX/state.zoom - n.x, sy=ev.clientY/state.zoom - n.y;
   const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; updatePositions(); };
@@ -684,6 +694,7 @@ function refreshPanel(){
   $('edDays').value = n.days==null?'':n.days;
   $('edOwn').value = n.own==null?'':n.own;
   $('edDate').value = n.date||'';
+  $('edFixed').value = n.fixed ? '1' : '0';
   $('edProg').value = progressOf(n);
   $('progMode').textContent = n.manualProg!=null ? '(manual)' : '(automático)';
   const sel=$('edParent');
