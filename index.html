@@ -503,32 +503,33 @@ function updatePositions(){
     const mx=(x1+x2)/2;
     p.setAttribute('d','M'+x1+','+y1+' C'+mx+','+y1+' '+mx+','+y2+' '+x2+','+y2);
     if (c){ c.setAttribute('cx',(x1+x2)/2); c.setAttribute('cy',(y1+y2)/2); }
-    // doble pulso: uno principal, otro secundario desfasado
+    const pr = progressOf(a);
+    // velocidad y color según el progreso del nodo: 10% lenta, 50% media, 100% muy rápida
+    const speed = 0.04 + (pr/100)*0.9;
+    const r = Math.round(255 - (255-79)*(pr/100));
+    const g = Math.round(77 + (208-77)*(pr/100));
+    const col = 'rgb('+r+','+g+',90)';
+    if (l.sp==null){ l.ph = Math.random(); l.dir = Math.random()<0.5; l.sp2 = 0.07 + Math.random()*0.15; l.ph2 = Math.random(); l.dir2 = Math.random()<0.5; }
     const pl = pulseEls[l.id];
     if (pl){
-      if (l.sp==null){ l.sp = 0.10 + Math.random()*0.25; l.ph = Math.random(); l.dir = Math.random()<0.5; l.sp2 = 0.07 + Math.random()*0.15; l.ph2 = Math.random(); l.dir2 = Math.random()<0.5; }
-      let u = (simT*l.sp + l.ph) % 1;
+      let u = (simT*speed + l.ph) % 1;
       if (l.dir) u = 1-u;
       const iu = 1-u;
       const bx = iu*iu*iu*x1 + 3*iu*iu*u*mx + 3*iu*u*u*mx + u*u*u*x2;
       const by = iu*iu*iu*y1 + 3*iu*iu*u*y1 + 3*iu*u*u*y2 + u*u*u*y2;
       pl.setAttribute('cx',bx); pl.setAttribute('cy',by);
-      const pr = progressOf(a);
-      const col = pr>=100 ? '#4fd08a' : (pr<=0 ? '#ff4d4d' : '#f5a623');
       pl.setAttribute('fill',col); pl.style.color=col;
     }
     const pl2 = pulseEls2[l.id];
     if (pl2){
-      if (l.sp2==null){ l.sp2 = 0.07 + Math.random()*0.15; l.ph2 = Math.random(); l.dir2 = Math.random()<0.5; }
-      let u2 = (simT*l.sp2 + l.ph2) % 1;
+      const speed2 = speed*0.7;
+      let u2 = (simT*speed2 + l.ph2) % 1;
       if (l.dir2) u2 = 1-u2;
       const iu2 = 1-u2;
       const bx2 = iu2*iu2*iu2*x1 + 3*iu2*iu2*u2*mx + 3*iu2*u2*u2*mx + u2*u2*u2*x2;
       const by2 = iu2*iu2*iu2*y1 + 3*iu2*iu2*u2*y1 + 3*iu2*u2*u2*y2 + u2*u2*u2*y2;
       pl2.setAttribute('cx',bx2); pl2.setAttribute('cy',by2);
-      const pr2 = progressOf(a);
-      const col2 = pr2>=100 ? '#4fd08a' : (pr2<=0 ? '#ff4d4d' : '#f5a623');
-      pl2.setAttribute('fill',col2); pl2.style.color=col2;
+      pl2.setAttribute('fill',col); pl2.style.color=col;
     }
   }
 }
