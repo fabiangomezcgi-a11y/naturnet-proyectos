@@ -382,14 +382,15 @@ async function writeDriveFile(){
     toast('Guardado en la carpeta de Drive ✔');
   }catch(e){
     const ind = document.getElementById('driveStatus');
+    const roto = esRoto(e);
     const perdio = e && (e.name==='NotAllowedError' || /not allowed|SecurityError/i.test(e.message||''));
-    if (perdio){
+    if (perdio || roto){
       // el permiso caducó: limpiar y pedir reconexión
       dirHandle = null;
       try{ const db=await idb(); db.transaction('cfg','readwrite').objectStore('cfg').delete('drive'); }catch(_){}
       if (ind){ ind.textContent='☁️ Desconectado'; ind.style.color='#ff6b6b'; }
       showDriveBtn();
-      toast('Conexión a Drive caducada — dale 🔄 Cargar de Drive de nuevo');
+      toast(roto ? 'La carpeta de Drive ya no existe en esa ruta (¿se movió/renombró o Drive está sin sincronizar?). Elige la carpeta de nuevo con 🔄' : 'Conexión a Drive caducada — dale 🔄 Cargar de Drive de nuevo');
     } else {
       toast('No se pudo guardar en la carpeta: '+e.message);
     }
@@ -926,7 +927,10 @@ async function toggleTerminado(){
       await sub.removeEntry(fname);
       toast('Removido de la carpeta "terminados"');
     }
-  }catch(e){ toast('Error con la carpeta: '+e.message); }
+  }catch(e){
+    if (esRoto(e)){ await romperDrive(); return; }
+    toast('Error con la carpeta: '+e.message);
+  }
 }
 function delComment(i){
   const n = nodeById(state.selected); if(!n||!n.comments) return;
@@ -1111,6 +1115,15 @@ async function pickFolder(){
 function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('naturnet',1); r.onupgradeneeded=()=>{ r.result.createObjectStore('cfg'); }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
 async function saveHandle(h){ try{ const db=await idb(); const tx=db.transaction('cfg','readwrite'); tx.objectStore('cfg').put(h,'drive'); }catch(e){} }
 async function getHandle(){ try{ const db=await idb(); return await new Promise(res=>{ const rq=db.transaction('cfg').objectStore('cfg').get('drive'); rq.onsuccess=()=>res(rq.result||null); rq.onerror=()=>res(null); }); }catch(e){ return null; } }
+function esRoto(e){ return !!(e && e.name==='NotFoundError'); }
+async function romperDrive(){
+  dirHandle = null;
+  try{ const db=await idb(); db.transaction('cfg','readwrite').objectStore('cfg').delete('drive'); }catch(_){}
+  const ind=document.getElementById('driveStatus');
+  if (ind){ ind.textContent='☁️ Desconectado'; ind.style.color='#ff6b6b'; }
+  showDriveBtn();
+  toast('La carpeta de Drive ya no existe en esa ruta (¿se movió/renombró o Drive está sin sincronizar?). Elige la carpeta de nuevo con 🔄');
+}
 async function loadFromDrive(){
   try{
     const fh = await dirHandle.getFileHandle(FILE_NAME);
@@ -1119,7 +1132,15 @@ async function loadFromDrive(){
     state.nodes=d.nodes||[]; state.links=d.links||[]; ensureMadre(); state.selected=null; state.multi=[];
     render();
     toast('Cargado desde Drive ✔'+(d.updatedAt?' ('+new Date(d.updatedAt).toLocaleString('es-CO')+')':''));
-  }catch(e){ toast('No se pudo leer de Drive: '+e.message); }
+  }catch(e){
+    if (esRoto(e)){
+      // ¿la carpeta raíz sigue viva? puede ser que solo falte el archivo principal
+      try{ await dirHandle.getDirectoryHandle('terminados',{create:true}); toast('Carpeta conectada — aún no hay archivo principal; se creará al primer guardado ✔'); return; }catch(_){}
+      await romperDrive();
+      return;
+    }
+    toast('No se pudo leer de Drive: '+e.message);
+  }
 }
 function showDriveBtn(){
   if (document.getElementById('btnDriveLoad')) return;
@@ -1134,7 +1155,7 @@ function showDriveBtn(){
     }
     let p = await dirHandle.queryPermission({mode:'readwrite'});
     if (p!=='granted'){ p = await dirHandle.requestPermission({mode:'readwrite'}).catch(()=>'denied'); if(p!=='granted'){ toast('Permiso denegado'); return; } }
-    await loadFromDrive(); b.remove();
+    await loadFromDrive(); if (dirHandle) b.remove();
   };
   document.querySelector('#toolbar .group:last-child').appendChild(b);
   const ind=document.createElement('span'); ind.id='driveStatus';
@@ -1155,7 +1176,7 @@ async function tryConnectDrive(){
       const perm = await dirHandle.requestPermission({mode:'readwrite'});
       if (perm==='granted'){
         await loadFromDrive();
-        const b=document.getElementById('btnDriveLoad'); if(b) b.remove();
+        if (dirHandle){ const b=document.getElementById('btnDriveLoad'); if(b) b.remove(); }
       } else showDriveBtn();
     }catch(e){ showDriveBtn(); }
   };
