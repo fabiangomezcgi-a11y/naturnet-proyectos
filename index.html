@@ -253,7 +253,6 @@
         <button onclick="uploadJSON()">↑ Abrir JSON</button>
         <button id="btnChecklist" onclick="toggleChecklist()" style="display:none">📊 Estado</button>
         <button onclick="exportMarkdown()">📄 Markdown</button>
-        <button id="btnMusic" onclick="toggleMusic()">🎵 Música</button>
         <button class="primary" onclick="exportConciliacion()">📊 Conciliación</button>
       </div>
     </div>
@@ -820,14 +819,14 @@ function nodePointerDown(ev, id){
     // el madre es anclado: no lo mueve la física, pero se puede reposicionar arrastrando
     state.selected=id; render();
     const sx=ev.clientX/state.zoom - n.x, sy=ev.clientY/state.zoom - n.y;
-    const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; updatePositions(); musicNodeMoved(); };
+    const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; updatePositions(); };
     const up = ()=>{ n.x = Math.round(n.x); n.y = Math.round(n.y); markEdit(n); save(); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
     window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
     return;
   }
   state.selected=id; render();
   const sx=ev.clientX/state.zoom - n.x, sy=ev.clientY/state.zoom - n.y;
-  const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; n.vx=0; n.vy=0; updatePositions(); musicNodeMoved(); };
+  const move = e=>{ n.x = e.clientX/state.zoom - sx; n.y = e.clientY/state.zoom - sy; n.vx=0; n.vy=0; updatePositions(); };
   const up = ()=>{ markEdit(n); save(); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
   window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
 }
@@ -1098,114 +1097,6 @@ function isDescendant(nodeId, ancestorId){
   let cur = nodeById(nodeId);
   while (cur && cur.parentId){ cur = nodeById(cur.parentId); if (cur.id===ancestorId) return true; }
   return false;
-}
-
-/* ---------- música espacial inmersiva (Web Audio) ---------- */
-let audio = null;
-let musicStarted = false;
-function toggleMusic(){
-  const btn = $('btnMusic');
-  if (audio){ // apagar
-    try{ audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.8);
-      setTimeout(()=>{ try{audio.ctx.close();}catch(e){} }, 2000); }catch(e){}
-    audio = null; musicStarted = false;
-    btn.classList.remove('active'); btn.textContent='🎵 Música';
-    return;
-  }
-  startMusic();
-}
-function startMusic(){
-  if (musicStarted) return;
-  musicStarted = true;
-  const ctx = new (window.AudioContext||window.webkitAudioContext)();
-  const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
-  master.gain.setTargetAtTime(0.16, ctx.currentTime, 3);
-
-  // 1) ruido "agua profunda": ruido marrón filtrado, como estar subacuático
-  const bufLen = ctx.sampleRate * 4;
-  const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  let last = 0;
-  for (let i=0;i<bufLen;i++){ const w = Math.random()*2-1; last = (last + 0.02*w)/1.02; data[i] = last*3.5; }
-  const noise = ctx.createBufferSource(); noise.buffer = buf; noise.loop = true;
-  const nFilter = ctx.createBiquadFilter(); nFilter.type='lowpass'; nFilter.frequency.value=320; nFilter.Q.value=0.7;
-  const nGain = ctx.createGain(); nGain.gain.value = 0.18;
-  // la corriente del agua: filtro que respira lento
-  const nLfo = ctx.createOscillator(); nLfo.frequency.value = 0.03;
-  const nLfoG = ctx.createGain(); nLfoG.gain.value = 180;
-  nLfo.connect(nLfoG); nLfoG.connect(nFilter.frequency);
-  noise.connect(nFilter); nFilter.connect(nGain); nGain.connect(master);
-  noise.start(); nLfo.start();
-
-  // 2) drones espaciales profundos: dos voces graves desafinadas entre sí (batido lento)
-  const drones = [[55,'sine',0.16],[55.3,'sine',0.12],[110,'triangle',0.05],[164.8,'sine',0.03]];
-  const oscs = [];
-  for (const [f,type,g0] of drones){
-    const o = ctx.createOscillator(); o.type=type; o.frequency.value=f;
-    const g = ctx.createGain(); g.gain.value=g0;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.02 + Math.random()*0.05;
-    const lfoG = ctx.createGain(); lfoG.gain.value = g0*0.6;
-    lfo.connect(lfoG); lfoG.connect(g.gain);
-    o.connect(g); g.connect(master);
-    o.start(); lfo.start(); oscs.push(o);
-  }
-
-  // 3) campanitas angelicales lejanas y muy sutiles, a veces dobles
-  const chime = ()=>{
-    if (!audio) return;
-    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
-    const n = 1 + (Math.random()<0.3 ? 1 : 0);
-    for (let k=0;k<n;k++){
-      const f = notes[Math.floor(Math.random()*notes.length)] * (Math.random()<0.5?1:0.5);
-      const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
-      const g = ctx.createGain(); g.gain.value=0;
-      const rev = ctx.createGain(); rev.gain.value = 0.4;
-      o.connect(g); g.connect(master);
-      const t = ctx.currentTime + k*0.8;
-      g.gain.linearRampToValueAtTime(0.006 + Math.random()*0.005, t+1.2);
-      g.gain.exponentialRampToValueAtTime(0.0001, t+7);
-      o.start(t); o.stop(t+7.5);
-    }
-    setTimeout(chime, 9000 + Math.random()*18000);
-  };
-  setTimeout(chime, 3000);
-
-  audio = {ctx, master, oscs, noise};
-  const btn = $('btnMusic');
-  if (btn){ btn.classList.add('active'); btn.textContent='🎵 Silencio'; }
-}
-// activación automática al primer clic/toque (política de autoplay de los navegadores)
-window.addEventListener('pointerdown', function firstTouch(e){
-  if (e.target.closest('#btnMusic')) return; // el botón ya maneja su propio toggle
-  window.removeEventListener('pointerdown', firstTouch);
-  startMusic();
-});
-// respuesta sutil al tocar/mover un nodo: burbuja acuática + nota angelical
-function musicNodeMoved(){
-  if (!audio) return;
-  const ctx = audio.ctx, t = ctx.currentTime;
-  // burbuja: sube el filtro del agua un instante (como una corriente)
-  try{
-    const nF = audio.noise.context.createBiquadFilter();
-    nF.type='bandpass'; nF.frequency.value = 400 + Math.random()*600; nF.Q.value=2;
-    const g = ctx.createGain(); g.gain.value=0;
-    audio.noise.connect(nF); nF.connect(g); g.connect(audio.master);
-    g.gain.linearRampToValueAtTime(0.004, t+0.15);
-    g.gain.exponentialRampToValueAtTime(0.0001, t+1.5);
-    setTimeout(()=>{ try{ audio.noise.disconnect(nF); nF.disconnect(); g.disconnect(); }catch(e){} }, 1800);
-  }catch(e){}
-  // nota angelical muy suave, octava alta
-  const notes = [1046.5, 1318.5, 1568, 1975.5];
-  const f = notes[Math.floor(Math.random()*notes.length)];
-  const o = ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
-  const g2 = ctx.createGain(); g2.gain.value=0;
-  o.connect(g2); g2.connect(audio.master);
-  g2.gain.linearRampToValueAtTime(0.003, t+0.4);
-  g2.gain.exponentialRampToValueAtTime(0.0001, t+4);
-  o.start(t); o.stop(t+4.2);
-  // los drones se desplazan levemente y vuelven
-  audio.oscs.forEach(o=>{ o.detune.setTargetAtTime((Math.random()-0.5)*14, t, 0.4); });
-  setTimeout(()=>{ if(audio) audio.oscs.forEach(o=>o.detune.setTargetAtTime(0, audio.ctx.currentTime, 2)); }, 2000);
 }
 
 /* ---------- archivo / Drive ---------- */
