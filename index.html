@@ -57,9 +57,15 @@
   @keyframes foundPulse{ 0%,100%{box-shadow:0 0 0 3px rgba(255,45,45,.5), 0 0 34px rgba(255,45,45,.55);} 50%{box-shadow:0 0 0 3px rgba(255,45,45,.75), 0 0 50px rgba(255,45,45,.8);} }
   #panel.forceOpen{border-left:2px solid #ff2d2d;}
   .node .typebar{position:absolute; left:0; top:8px; bottom:8px; width:4px; border-radius:2px; box-shadow:0 0 10px currentColor;}
-  .node.madre{border-color:rgba(255,77,77,.55); width:300px; padding:14px;
+  .node.madre{border-color:rgba(255,77,77,.65); width:300px; padding:14px; border-radius:150px;
     background:linear-gradient(135deg, rgba(255,90,90,.14) 0%, rgba(255,255,255,.04) 45%, rgba(255,77,77,.08) 100%), var(--panel);
-    box-shadow:0 10px 44px rgba(255,60,60,.22), inset 0 1px 0 rgba(255,255,255,.16);}
+    animation:madreGlow 2.4s ease-in-out infinite alternate;}
+  .node.madre::before{border-radius:150px;}
+  .node.madre .typebar{left:6px; border-radius:3px;}
+  @keyframes madreGlow{
+    from{ box-shadow:0 0 0 3px rgba(255,60,60,.28), 0 0 34px rgba(255,60,60,.45), 0 0 80px rgba(255,60,60,.28), inset 0 1px 0 rgba(255,255,255,.16); }
+    to{ box-shadow:0 0 0 4px rgba(255,77,77,.45), 0 0 54px rgba(255,60,60,.7), 0 0 120px rgba(255,60,60,.45), inset 0 1px 0 rgba(255,255,255,.2); }
+  }
   .node.madre .title{color:#ff8080; font-size:16px; text-shadow:0 0 14px rgba(255,77,77,.5);}
   .pulse{filter:drop-shadow(0 0 6px currentColor);}
   .pulse2{filter:drop-shadow(0 0 8px currentColor); animation:pulseGlow 0.8s ease-in-out infinite alternate;}
