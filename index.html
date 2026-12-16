@@ -6,7 +6,7 @@
 <title>Proyectos Naturnet 2027</title>
 <style>
   :root{
-    --bg:#070b14; --panel:rgba(20,28,48,.55); --panel2:rgba(30,40,66,.6); --line:rgba(120,150,220,.18);
+    --bg:#000000; --panel:rgba(14,14,14,.6); --panel2:rgba(22,22,22,.65); --line:rgba(150,150,150,.22);
     --text:#e8edf7; --muted:#9aa7c2;
     --proyecto:#4f8ef7; --tarea:#f5a623; --idea:#f7d54f; --nota:#4fd08a;
     --inicio:#9aa7c2; --ejecutado:#4f8ef7; --finalizado:#4fd08a;
@@ -16,7 +16,7 @@
   html,body{height:100%; overflow:hidden; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text);}
   #app{display:flex; height:100%;}
   #canvasWrap{flex:1; position:relative; overflow:hidden; cursor:grab; touch-action:none;
-    background:radial-gradient(ellipse at 30% 20%, #16223f 0%, #0a0f1c 55%, #070b14 100%);}
+    background:#000000;}
   #canvasWrap.panning{cursor:grabbing;}
   #canvasWrap.connecting{cursor:crosshair;}
   #world{position:absolute; top:0; left:0; transform-origin:0 0;}
@@ -101,7 +101,7 @@
     position:absolute; top:10px; left:10px; right:10px; display:flex; gap:8px; flex-wrap:wrap;
     align-items:center; pointer-events:none; z-index:10;
   }
-  #toolbar .group{display:flex; gap:6px; background:rgba(15,22,40,.55); backdrop-filter:blur(14px);
+  #toolbar .group{display:flex; gap:6px; background:rgba(8,8,8,.6); backdrop-filter:blur(14px);
     border:1px solid rgba(150,180,255,.18); border-radius:12px; padding:6px; pointer-events:auto;
     box-shadow:0 4px 20px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.08);}
   button{
@@ -118,7 +118,7 @@
   #search{background:rgba(255,255,255,.06); border:1px solid rgba(150,180,255,.2); color:var(--text);
     border-radius:8px; padding:6px 10px; font-size:12.5px; width:170px; outline:none; backdrop-filter:blur(6px);}
   #panel{
-    width:300px; background:var(--glass), rgba(15,22,40,.7);
+    width:300px; background:var(--glass), rgba(8,8,8,.75);
     backdrop-filter:blur(18px) saturate(1.3); -webkit-backdrop-filter:blur(18px) saturate(1.3);
     border-left:1px solid rgba(150,180,255,.15); padding:16px;
     overflow-y:auto; display:flex; flex-direction:column; gap:12px;
@@ -136,7 +136,7 @@
   #panel input[type=range]{padding:0; accent-color:#4f8ef7;}
   #emptyHint{
     position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
-    background:rgba(23,30,46,.92); border:1px solid var(--line); border-radius:10px;
+    background:rgba(12,12,12,.94); border:1px solid var(--line); border-radius:10px;
     padding:8px 16px; font-size:12px; color:var(--muted); pointer-events:none; z-index:10;
   }
   #toast{
@@ -146,7 +146,7 @@
   #toast.show{opacity:1;}
   #sidePanel{
     width:290px; flex-shrink:0; z-index:40;
-    background:var(--glass), rgba(10,16,30,.82);
+    background:var(--glass), rgba(6,6,6,.85);
     backdrop-filter:blur(18px) saturate(1.3); -webkit-backdrop-filter:blur(18px) saturate(1.3);
     border-right:1px solid rgba(150,180,255,.15); padding:16px; overflow-y:auto;
   }
@@ -322,7 +322,8 @@ const FILE_NAME = 'proyectos-naturnet-2027.json';
 /* ---------- datos de ejemplo ---------- */
 const TAGS = [
   {id:'ig', label:'Instagram'}, {id:'fb', label:'Facebook'}, {id:'tt', label:'TikTok'},
-  {id:'valor', label:'Valor'}, {id:'comedia', label:'Comedia'}, {id:'marca', label:'Marca'}
+  {id:'valor', label:'Valor'}, {id:'comedia', label:'Comedia'}, {id:'marca', label:'Marca'},
+  {id:'tienda', label:'Contenido Tienda'}
 ];
 function seed(){
   const mk = (id,type,title,x,y,extra={}) => Object.assign({id,type,title,desc:'',status:'inicio',manualProg:null,collapsed:false,tags:[],budget:null,days:null,own:null,date:null,x,y}, extra);
@@ -988,12 +989,12 @@ async function mostrarTerminados(){
     const btns =
       (enTabla ? '<button data-ir="'+i+'">🎯 Ver en el tablero</button>' : '') +
       '<button data-quitar="'+i+'">🗑 Quitar de terminados</button>';
-    return '<div style="padding:12px;margin-bottom:10px;border:1px solid #2c3a5c;border-radius:10px;background:#111a30">'+
+    return '<div style="padding:12px;margin-bottom:10px;border:1px solid #333;border-radius:10px;background:#0b0b0b">'+
       '<div style="font-weight:bold;font-size:14px;margin-bottom:4px">'+String(titulo).replace(/</g,'&lt;')+'</div>'+
       '<div style="font-size:11px;color:#8b97b0">cerrado por '+String(quien).replace(/</g,'&lt;')+(cuando?' · '+cuando:'')+'</div>'+
       '<div style="margin-top:8px;display:flex;gap:8px">'+btns+'</div></div>';
   }).join('');
-  ov.innerHTML = '<div style="background:#0d1428;border:1px solid #2c3a5c;border-radius:14px;padding:18px;max-width:520px;width:92%;max-height:80vh;overflow:auto">'+
+  ov.innerHTML = '<div style="background:#0b0b0b;border:1px solid #333;border-radius:14px;padding:18px;max-width:520px;width:92%;max-height:80vh;overflow:auto">'+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b>📁 Proyectos en "terminados" ('+items.length+')</b><button id="cerrarOvTerm" style="background:none;border:none;color:#8b97b0;font-size:18px;cursor:pointer">✕</button></div>'+filas+'</div>';
   document.body.appendChild(ov);
   ov.addEventListener('click', ev=>{
