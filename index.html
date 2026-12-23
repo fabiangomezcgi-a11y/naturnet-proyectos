@@ -102,7 +102,6 @@
   .node .prog{margin-top:9px;}
   .node .prog i{display:block; height:4px; border-radius:4px; background:rgba(255,255,255,.15); overflow:hidden;}
   .node .prog i b{display:block; height:100%; border-radius:4px; background:#fff;}
-  .node.done .prog i b{background:var(--verde);}
   .node .meta{display:flex; flex-wrap:wrap; gap:3px 11px; font-size:12px; color:var(--suave); margin-top:5px;}
   .node .meta:empty{display:none;}
   .node .meta span{display:inline-flex; align-items:center; gap:5px;}
@@ -114,7 +113,7 @@
   .node.madre.selected{box-shadow:0 0 0 2px #fff, 0 14px 44px rgba(254,1,31,.4);}
   .node.madre .title{font-size:23px; letter-spacing:-.01em;}
   .node.madre .cab,.node.madre .meta{color:#fff;}
-  .node.madre .prog i{background:rgba(0,0,0,.25);}
+  .node.madre .prog i{background:rgba(0,0,0,.35);} .node.madre .prog b{background:#fff!important;}
   .collapseBtn{position:absolute; right:-12px; top:50%; margin-top:-12px; min-height:0; height:24px; min-width:24px; padding:0 6px; font-size:12px; background:#f2f2f2; color:#111; border-color:#fff; z-index:2;}
   .collapseBtn:hover{background:#fff;}
   .connDot{position:absolute; left:50%; bottom:-9px; width:18px; height:18px; margin-left:-9px; border-radius:50%; background:#f59a23; border:3px solid #1b1c1e; cursor:crosshair; opacity:0; transition:opacity .15s;}
@@ -547,9 +546,10 @@ function toast(msg, deshacer){ const t=$('toast'); t.textContent=msg; t.classLis
   t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'), deshacer ? 7000 : Math.max(2400, msg.length*55)); }
 
 function progressOf(n){
+  if (n.status==='finalizado') return 100;
   if (n.manualProg != null) return n.manualProg;
   const desc = descendantsOf(n.id);
-  if (desc.length) return Math.round(100*desc.filter(d=>d.status==='finalizado').length/desc.length);
+  if (desc.length) return Math.round(100*desc.filter(d=>progressOf(d)>=100).length/desc.length);
   return {inicio:0, ejecutado:50, finalizado:100}[n.status] || 0;
 }
 
@@ -561,9 +561,11 @@ function hiddenSet(){
   }
   return hidden;
 }
+/* un nodo al 100 % es un nodo finalizado, venga de la etapa, del progreso manual o de sus subtareas */
+const etapaDe = n => progressOf(n)>=100 ? 'finalizado' : n.status;
 function matches(n){
   const q = state.search.trim().toLowerCase();
-  if (state.filter && n.status !== state.filter) return false;
+  if (state.filter && etapaDe(n) !== state.filter) return false;
   if (state.filterTag && !(n.tags||[]).includes(state.filterTag)) return false;
   return !q || (n.title||'').toLowerCase().includes(q) || (n.desc||'').toLowerCase().includes(q);
 }
@@ -614,13 +616,13 @@ function render(){
       nodeEls[n.id]=el;
     }
     const pr = progressOf(n);
-    const tipo = (TYPES.find(t=>t[0]===n.type)||TYPES[0]), et = (STAGES.find(s=>s[0]===n.status)||STAGES[0]);
+    const tipo = (TYPES.find(t=>t[0]===n.type)||TYPES[0]), et = (STAGES.find(s=>s[0]===etapaDe(n))||STAGES[0]);
     el.querySelector('.cab').innerHTML = (n.contenido ? icono('video')+'Video' : icono(tipo[0])+tipo[1])+'<span class="etapa"><span class="pct">'+pr+'%</span>'+et[1]+'<span class="et '+et[0]+'"></span></span>';
     el.querySelector('.title').textContent = n.title || '(sin título)';
-    el.querySelector('.prog b').style.width = pr+'%';
+    el.querySelector('.prog b').style.cssText = 'width:'+pr+'%;background:'+zonaLuz(pr).c;
     let meta = '';
     if (n.contenido){ if (n.contenido.pauta==='si') meta += '<span class="pautaTag">Se pauta</span>'; const g=campsDe(n).reduce((s,c)=>s+(c.inv||0),0); if (g) meta += '<span title="Invertido en campañas">'+pesos(g)+' invertido</span>'; }
-    if (n.budget) meta += '<span class="pauta'+(n.status==='finalizado'?' fin':'')+'" title="'+(n.status==='finalizado'?'Pauta terminada':'Pauta activa')+'">$'+n.budget.toLocaleString('es-CO')+'</span>';
+    if (n.budget) meta += '<span class="pauta'+(pr>=100?' fin':'')+'" title="'+(pr>=100?'Pauta terminada':'Pauta activa')+'">$'+n.budget.toLocaleString('es-CO')+'</span>';
     if (n.date) meta += '<span>'+icono('fecha')+esc(n.date.split('-').reverse().join('/'))+'</span>';
     const tg = (n.tags||[]).map(t=>(TAGS.find(g=>g.id===t)||{}).label).filter(Boolean);
     if (tg.length) meta += '<span>'+tg.join(', ')+'</span>';
@@ -634,7 +636,7 @@ function render(){
     el.classList.toggle('connect-src', state.connectSrc===n.id);
     const led = enPauta(n) ? 'En pauta' : n.collapsed && descendantsOf(n.id).some(enPauta) ? 'Tiene videos en pauta' : '';
     el.querySelector('.led').style.display = led ? '' : 'none'; el.querySelector('.led').title = led;
-    el.classList.toggle('done', n.status==='finalizado');
+    el.classList.toggle('done', pr>=100);
     el.classList.toggle('apagado', hayFiltro() && !matches(n));
     const kids = childrenOf(n.id).length, cb = el.querySelector('.collapseBtn');
     cb.style.display = kids ? '' : 'none';
@@ -643,23 +645,24 @@ function render(){
     cb.onclick = ev => { ev.stopPropagation(); n.collapsed=!n.collapsed; acomodar(); save(); };
   }
   // cables: por cada uno pasa una luz con el color y la velocidad del avance del nodo al que llega
-  let svg = LUCES; lineas = [];
+  let svg = LUCES; lineas = []; const cola = [];
   const par = (a,b) => a<b ? a+'|'+b : b+'|'+a, unidos = new Set();
   const op = (a,b) => hayFiltro() && !(matches(a)&&matches(b)) ? .15 : 1;
-  const cable = (a,b,tono,meta,extra) => { const z=zonaLuz(progressOf(meta)); lineas.push({a,b,z,fase:fase(a.id+b.id)});
-    svg += '<g class="cable" opacity="'+op(a,b)+'"><path class="hilo" fill="none" stroke="rgba(255,255,255,'+tono+')" stroke-width="2"/><path class="halo" pathLength="100" fill="none" stroke="'+z.c+'" stroke-width="9" stroke-linecap="round" stroke-dasharray="14 200" opacity=".28"/><path class="estela" pathLength="100" fill="none" stroke="'+z.c+'" stroke-width="3" stroke-linecap="round" stroke-dasharray="14 200"/><circle class="brillo" r="15" fill="url(#luz-'+z.id+')"/><circle class="pul" r="3.5" fill="#fff"/>'+(extra||'')+'</g>'; };
+  const cable = (a,b,tono,meta,extra,l) => cola.push({a,b,tono,extra,l,pr:progressOf(meta)});
+  const pintar = ({a,b,tono,extra,l,pr}) => { const z=zonaLuz(pr); lineas.push({a,b,l,z,fase:fase(a.id+b.id)});
+    svg += '<g class="cable" opacity="'+op(a,b)+'"><path class="hilo" fill="none" stroke="'+z.c+'" stroke-opacity="'+tono+'" stroke-width="2"/><path class="halo" pathLength="100" fill="none" stroke="'+z.c+'" stroke-width="9" stroke-linecap="round" stroke-dasharray="14 200" opacity=".28"/><path class="estela" pathLength="100" fill="none" stroke="'+z.c+'" stroke-width="3" stroke-linecap="round" stroke-dasharray="14 200"/><circle class="brillo" r="15" fill="url(#luz-'+z.id+')"/><circle class="pul" r="3.5" fill="#fff"/>'+(extra||'')+'</g>'; };
   for (const l of state.links){
     const a = nodeById(l.from), b = nodeById(l.to);
     if (!a || !b || !nodeEls[a.id] || !nodeEls[b.id]) continue;
     unidos.add(par(a.id,b.id));
-    cable(a, b, .55, a.contenido && !b.contenido ? a : b, '<circle class="cor" r="7" fill="#26282b" stroke="rgba(255,255,255,.6)" stroke-width="1.5" style="pointer-events:all;cursor:pointer"><title>Clic para eliminar conexión</title></circle>');
-    lineas[lineas.length-1].l = l;
+    cable(a, b, .55, a.contenido && !b.contenido ? a : b, '<circle class="cor" r="7" fill="#26282b" stroke="rgba(255,255,255,.6)" stroke-width="1.5" style="pointer-events:all;cursor:pointer"><title>Clic para eliminar conexión</title></circle>', l);
   }
   for (const n of state.nodes){
     const p = nodeById(n.parentId);
     if (!p || !nodeEls[n.id] || !nodeEls[p.id] || unidos.has(par(n.id,p.id))) continue;
-    cable(p, n, .3, n);
+    cable(p, n, .42, n);
   }
+  cola.sort((x,y)=>zonaLuz(y.pr).s-zonaLuz(x.pr).s).forEach(pintar);
   edgesSvg.innerHTML = svg;
   edgesSvg.querySelectorAll('.cable').forEach((g,i)=>{
     const L = lineas[i], q = s => g.querySelector(s); L.p=q('.hilo'); L.halo=q('.halo'); L.est=q('.estela'); L.bri=q('.brillo'); L.pul=q('.pul'); L.c=q('.cor');
@@ -716,7 +719,7 @@ function loop(t){ if (vista==='mapa') moverPulsos(t); requestAnimationFrame(loop
 /* en pauta: marcado para pauta (o con presupuesto de publicidad) mientras no haya terminado */
 function enPauta(n){
   if (n.contenido){ const cs=campsDe(n); return cs.length ? cs.some(c=>['Activa','Programada',''].includes(c.estado||'')) : n.contenido.pauta==='si'; }
-  return !!n.budget && n.status!=='finalizado';
+  return !!n.budget && etapaDe(n)!=='finalizado';
 }
 
 function startLinkDrag(ev, id){
@@ -966,6 +969,7 @@ function updateSel(key, val){
   const n = nodeById(state.selected); if(!n) return;
   if (key==='parentId') n.parentId = val || null;
   else n[key]=val;
+  if (key==='status') n.manualProg = null;
   if (key==='status' && n.contenido) n.contenido.est = val==='finalizado' ? 'subido' : 'pendiente';
   markEdit(n);
   save(); render();
@@ -973,6 +977,10 @@ function updateSel(key, val){
 function setManualProg(v){
   const n = nodeById(state.selected); if(!n) return;
   n.manualProg = (v==null || v==='') ? null : parseInt(v,10);
+  if (n.manualProg!=null){ // la etapa sigue al progreso
+    n.status = n.manualProg>=100 ? 'finalizado' : n.manualProg>=50 ? 'ejecutado' : 'inicio';
+    if (n.contenido) n.contenido.est = n.status==='finalizado' ? 'subido' : 'pendiente';
+  }
   save(); render();
 }
 function deleteSelected(){ deleteSelection(); }
@@ -1008,12 +1016,12 @@ function expandAll(){ state.nodes.forEach(n=>n.collapsed=false); acomodar(); sav
 /* ---------- lista lateral ---------- */
 function toggleChecklist(){ $('sidePanel').classList.toggle('open'); }
 function renderSide(){
-  const cuenta = s => state.nodes.filter(n=>!s||n.status===s).length;
+  const cuenta = s => state.nodes.filter(n=>!s||etapaDe(n)===s).length;
   $('filtros').innerHTML = [['','Todo'],...STAGES].map(([v,t])=>'<button data-f="'+v+'" class="'+(state.filter===v?'active':'')+'" aria-pressed="'+(state.filter===v)+'"><span>'+(v?'<i class="et '+v+'"></i>':'')+t+'</span><b>'+cuenta(v)+'</b></button>').join('');
   $('filtros').querySelectorAll('button').forEach(b=>b.onclick=()=>{ state.filter=b.dataset.f; render(); });
   const {roots, kids} = buildTree(), f = hayFiltro(); let h='';
   const fila = (n,d) => {
-    if (!f || matches(n)) h += '<button class="ckItem'+(state.selected===n.id?' on':'')+(d===0?' raiz':'')+'" style="--n:'+(f?0:Math.min(d,5))+'" data-ck="'+esc(n.id)+'"><i class="et '+n.status+'" title="'+n.status+'"></i><span class="ckTitle">'+esc(n.title||'(sin título)')+(f && nodeById(n.parentId)?'<br><small style="opacity:.65">'+esc(nodeById(n.parentId).title)+'</small>':'')+'</span><span class="ckPct">'+progressOf(n)+'%</span></button>';
+    if (!f || matches(n)) h += '<button class="ckItem'+(state.selected===n.id?' on':'')+(d===0?' raiz':'')+'" style="--n:'+(f?0:Math.min(d,5))+'" data-ck="'+esc(n.id)+'"><i class="et '+etapaDe(n)+'" title="'+etapaDe(n)+'"></i><span class="ckTitle">'+esc(n.title||'(sin título)')+(f && nodeById(n.parentId)?'<br><small style="opacity:.65">'+esc(nodeById(n.parentId).title)+'</small>':'')+'</span><span class="ckPct">'+progressOf(n)+'%</span></button>';
     (kids[n.id]||[]).forEach(k=>fila(k,d+1));
   };
   roots.forEach(r=>fila(r,0));
@@ -1141,7 +1149,7 @@ function refreshPanel(){
   poner('edTitle', n.title||''); poner('edDesc', n.desc||'');
   const lk = linkify(n.desc);
   $('descLinks').innerHTML = lk.includes('<a ') ? '<b>Enlaces:</b><br>'+(lk.match(/<a .*?<\/a>/g)||[]).join('<br>') : '';
-  segmentos('edStatus', STAGES, n.status, v=>updateSel('status',v), v=>'<i class="et '+v+'"></i>');
+  segmentos('edStatus', STAGES, etapaDe(n), v=>updateSel('status',v), v=>'<i class="et '+v+'"></i>');
   const cp = n.contenido, ap = !n.color && n.id!==RAMA; $('edPautaF').style.display = ap ? '' : 'none';
   segmentos('edPauta', [['si','Sí'],['no','No'],['nd','Por decidir']], cp ? cp.pauta||'nd' : null, v=>{ if (!n.contenido) n.contenido=fichaNueva('', n); n.contenido.pauta = v==='nd'?'':v; markEdit(n); save(); render(); }, ()=>'');
   const cs = cp ? campsDe(n) : [];
@@ -1584,7 +1592,7 @@ function fichaPautas(){
       '<div class="field"><label for="vPadre">Proyecto en el mapa</label><select id="vPadre">'+state.nodes.filter(p=>p.id!==i.id && !p.contenido && !isDescendant(p.id,i.id)).map(p=>'<option value="'+p.id+'"'+(p.id===i.parentId?' selected':'')+'>'+esc(pathTitle(p))+'</option>').join('')+'</select><button class="lleno mt" id="vMapa">Ver en el mapa</button></div>'+
       '<button class="danger lleno" id="vBorra">Eliminar video</button></div>';
     segmentos('sPauta',[['si','Sí'],['no','No'],['nd','Por decidir']],obj.pauta||'nd',v=>{ obj.pauta=v==='nd'?'':v; toca(i); renderPautas(); },()=>'');
-    segmentos('sEst',[['pendiente','Pendiente'],['subido','Subido']],obj.est,v=>{ obj.est=v; i.status=v==='subido'?'finalizado':'inicio'; toca(i); renderPautas(); },()=>'');
+    segmentos('sEst',[['pendiente','Pendiente'],['subido','Subido']],obj.est,v=>{ obj.est=v; i.manualProg=null; i.status=v==='subido'?'finalizado':'inicio'; toca(i); renderPautas(); },()=>'');
     if ($('vVer')) $('vVer').onclick=()=>verVideo(i);
     $('vPort').onclick=()=>{ $('portInput').dataset.k=i.id; $('portInput').click(); };
     if ($('vPortX')) $('vPortX').onclick=()=>{ obj.portada=''; save(); renderPautas(); };
