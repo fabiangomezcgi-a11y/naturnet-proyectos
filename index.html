@@ -244,6 +244,8 @@
   #edPautaInfo{margin-top:8px; font-size:13px; color:var(--suave);} #edPautaInfo button{margin-top:7px; color:#fff;}
   #toast button{margin-left:12px; min-height:30px; background:#111; color:#fff; border-color:#111;} #toast.show.acc{pointer-events:auto;}
   #infFalta{margin-top:12px;} dialog .field label{margin-top:0;}
+  #puerta{position:fixed; inset:0; z-index:200; display:grid; place-items:center; padding:20px; background:rgba(8,8,9,.82); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);} #puerta[hidden]{display:none;}
+  .pCaja{width:min(400px,100%); padding:34px; border-radius:32px; background:linear-gradient(150deg,#3e4144,#1d1e20 65%); border:1px solid var(--borde2); box-shadow:var(--brillo),0 30px 80px rgba(0,0,0,.6);} .pCaja img{height:24px; display:block; margin-bottom:26px;} .pCaja h2{font-size:26px; font-weight:500; line-height:1.15;} .pCaja p{color:#d3d4d7; margin:9px 0 22px; overflow-wrap:anywhere;} .pCaja p:empty{display:none;}
   .soltar{height:100%; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:14px; max-width:520px; margin:0 auto;} .soltar h2{font-size:34px; font-weight:500; line-height:1.1;} .soltar p{color:#d3d4d7; font-size:15px;}
   #vistaPautas.arrastrando::after{content:'Suelta aquí el Excel para importarlo'; position:absolute; inset:12px; z-index:40; display:grid; place-items:center; font-size:26px; font-weight:500; border:2px dashed #fff; border-radius:26px; background:rgba(20,21,23,.85);}
   #dlgVideo{width:min(430px,94vw); padding:16px;} #dlgVideo iframe{width:100%; height:min(66vh,620px); border:0; border-radius:16px; background:#111;} #dlgVideo .pie{display:flex; gap:8px; margin-top:12px;} #dlgVideo .pie>*{flex:1; margin:0;}
@@ -255,6 +257,7 @@
     #barra h1{display:block; flex:1 1 0; min-width:0; font-size:12.5px;} .tabs{order:4; flex:1 1 100%;} .tabs button{flex:1;}
     #vistaPautas{border-radius:26px;} #pCont,#vistaPautas.conPanel #pCont{padding:20px 14px 90px;} .pTop h2{font-size:25px;}
     .camp{grid-template-columns:1fr auto;} .camp .c2{grid-column:1/-1; order:9;} .cifras{gap:8px 26px;} .cifras b{font-size:20px;}
+    #btnEquipo{order:7; min-height:38px;} #driveSlot{order:8; flex:1 1 100%; justify-content:center;} #driveSlot:has(#driveStatus:empty){display:none;}
     .grid{grid-template-columns:1fr 1fr; gap:10px;} .tapa .tt{font-size:16px;}
     #vistaPautas.conPanel .camp{grid-template-columns:1fr auto;}
     #vistaPautas.conPanel .dock{display:none;}
@@ -286,6 +289,7 @@
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3.500H7L10 10zM12 13.500V20"/></symbol>
   <symbol id="i-fecha" viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="14.500" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/></symbol>
 </defs></svg>
+<div id="puerta" hidden></div>
 <div id="app">
   <header id="barra">
     <button id="btnChecklist" class="icono soloMovil" onclick="toggleChecklist()" aria-label="Filtros y lista"><svg class="i"><use href="#i-lista"/></svg></button>
@@ -297,7 +301,7 @@
     <div class="menu" id="menuArchivo">
       <button id="btnArchivo" aria-label="Archivo" aria-expanded="false" onclick="toggleMenu()"><svg class="i"><use href="#i-hoja"/></svg><span>Archivo</span></button>
       <div class="menuLista" onclick="toggleMenu(false)">
-        <button onclick="pickFolder()" title="Guarda el archivo directamente en una carpeta de Drive"><svg class="i"><use href="#i-drive"/></svg>Carpeta Drive</button>
+        <button onclick="pickFolder()" title="Guarda un respaldo en una carpeta de Drive"><svg class="i"><use href="#i-drive"/></svg>Carpeta Drive</button>
         <button onclick="downloadJSON()"><svg class="i"><use href="#i-bajar"/></svg>JSON</button>
         <button onclick="uploadJSON()"><svg class="i"><use href="#i-subir"/></svg>Abrir JSON</button>
         <button onclick="abrirCopias()"><svg class="i"><use href="#i-lista"/></svg>Recuperar una copia</button>
@@ -308,6 +312,7 @@
         <button onclick="abrirInforme()"><svg class="i"><use href="#i-bajar"/></svg>Informe y conciliación</button>
       </div>
     </div>
+    <button id="btnEquipo" hidden onclick="abrirEquipo()"><span>Equipo</span></button>
     <button id="btnNombre" onclick="changeName()" title="Clic para cambiar tu nombre" aria-label="Cambiar tu nombre"><svg class="i"><use href="#i-persona"/></svg><span id="brandWho"></span></button>
   </header>
   <aside id="sidePanel">
@@ -403,6 +408,9 @@
   <div class="field"><label for="infMes">Periodo</label><select id="infMes"></select></div><div id="infFalta"></div>
   <button class="primary lleno" id="infBajar" onclick="descargarInforme($('infMes').value)">Descargar Excel</button><button class="lleno mt" onclick="this.closest('dialog').close()">Cerrar</button></dialog>
 <dialog id="dlgCopias"><h2>Recuperar una copia</h2><p>La página guarda copias mientras trabajas en este navegador.</p><div id="lCopias" style="max-height:46vh;overflow:auto"></div><button class="lleno" onclick="this.closest('dialog').close()">Cerrar</button></dialog>
+<dialog id="dlgEquipo"><h2>Equipo</h2><p>Estas personas ven y cambian el mismo tablero.</p><div id="eqLista" style="max-height:34vh;overflow:auto"></div>
+  <div id="eqForm"><div class="field"><label for="eqCorreo">Correo de Google</label><input id="eqCorreo" type="email" autocomplete="off" placeholder="persona@gmail.com"></div><div class="dos mt"><div class="field"><label for="eqNombre">Nombre o sede</label><input id="eqNombre" autocomplete="off"></div><div class="field"><label for="eqRol">Permiso</label><select id="eqRol"><option value="equipo">Ver y editar</option><option value="admin">También administra</option></select></div></div><button class="primary lleno" onclick="agregarEquipo()">Dar acceso</button></div>
+  <p id="eqYo" style="margin:16px 0 0"></p><button class="lleno" onclick="salirNube()">Cerrar sesión</button><button class="lleno mt" onclick="this.closest('dialog').close()">Listo</button></dialog>
 <dialog id="dlgDrive"><h2>Esa carpeta ya tiene un tablero</h2><p>Elige cuál quieres conservar.</p><form method="dialog"><button class="primary lleno" value="abrir">Abrir el de la carpeta</button><button class="lleno mt" value="guardar">Reemplazarlo por lo que veo ahora</button><button class="lleno mt" value="">Cancelar</button></form></dialog>
 <datalist id="lMod"></datalist><datalist id="lObj"></datalist><datalist id="lDonde"></datalist><datalist id="lProd"></datalist><datalist id="lPlat"></datalist>
 <dialog id="dlgVideo"><iframe id="dvMarco" title="Video" allow="autoplay; encrypted-media; fullscreen"></iframe><div class="pie"><a class="btn" id="dvAbrir" target="_blank" rel="noopener">Abrir en su página</a><button onclick="this.closest('dialog').close()">Cerrar</button></div></dialog>
@@ -456,7 +464,7 @@ function guardarLocal(){
   catch(e){ toast('El navegador se quedó sin espacio y no guardó este cambio. Quita alguna portada o conecta la carpeta de Drive.'); return false; }
 }
 function save(){
-  state.ts = Date.now(); guardarLocal(); copiar();
+  state.ts = Date.now(); guardarLocal(); copiar(); subirNube();
   if (dirHandle){
     clearTimeout(save._t);
     save._t = setTimeout(writeDriveFile, 1000);
@@ -473,8 +481,9 @@ async function copiar(ya){
 async function leerCopias(){ try{ const db=await idb(); return await new Promise(ok=>{ const q=db.transaction('cfg').objectStore('cfg').get('copias'); q.onsuccess=()=>ok(q.result||[]); q.onerror=()=>ok([]); }); }catch(e){ return []; } }
 async function abrirCopias(){
   const l = await leerCopias(), B=$('lCopias');
-  B.innerHTML = l.length ? l.map((c,i)=>{ const d=JSON.parse(c.j), v=d.nodes.filter(n=>n.contenido).length, k=((d.pautas||{}).campanas||[]).length; return '<div class="union"><span>'+new Date(c.t).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'<br><small style="opacity:.7">'+d.nodes.length+' nodos, '+v+' videos, '+k+' campañas</small></span><button class="rec" data-i="'+i+'">Recuperar</button></div>'; }).join('') : '<p>Todavía no hay copias en este navegador.</p>';
-  B.querySelectorAll('button').forEach(b=>b.onclick=async()=>{ const c=l[+b.dataset.i]; await copiar(true); reemplazar(JSON.parse(c.j)); save(); $('dlgCopias').close(); toast('Copia recuperada. Lo que tenías antes también quedó guardado como copia'); });
+  if (N.lista){ try{ const s=(await N.m.get(N.m.ref(N.db,'copiasLista'))).val()||{}; for (const k of Object.keys(s).sort().reverse().slice(0,30)) l.push({t:s[k], dia:k}); }catch(e){} }
+  B.innerHTML = l.length ? l.map((c,i)=>{ if (c.dia) return '<div class="union"><span>'+verFecha({d:c.dia,h:null})+'<br><small style="opacity:.7">copia diaria del equipo</small></span><button class="rec" data-i="'+i+'">Recuperar</button></div>'; const d=JSON.parse(c.j), v=d.nodes.filter(n=>n.contenido).length, k=((d.pautas||{}).campanas||[]).length; return '<div class="union"><span>'+new Date(c.t).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'<br><small style="opacity:.7">'+d.nodes.length+' nodos, '+v+' videos, '+k+' campañas</small></span><button class="rec" data-i="'+i+'">Recuperar</button></div>'; }).join('') : '<p>Todavía no hay copias en este navegador.</p>';
+  B.querySelectorAll('button').forEach(b=>b.onclick=async()=>{ const c=l[+b.dataset.i]; if (!avisoTodos()) return; if (c.dia) c.j=(await N.m.get(N.m.ref(N.db,'copias/'+c.dia))).val(); await copiar(true); reemplazar(JSON.parse(c.j)); save(); $('dlgCopias').close(); toast('Copia recuperada. Lo que tenías antes también quedó guardado como copia'); });
   $('dlgCopias').showModal();
 }
 /* cambia el tablero completo y vuelve a dibujar donde estés */
@@ -483,8 +492,9 @@ function reemplazar(d){
   if (vista==='mapa') render(); else { mapaPendiente=mapaPendiente || state.layout==null; renderLista(); if (!document.activeElement || !$('vCuerpo').contains(document.activeElement)) fichaPautas(); }
 }
 /* si la página está abierta en otra pestaña, las dos quedan iguales */
-window.addEventListener('storage', e=>{ if (e.key===CLAVE && e.newValue){ const d=JSON.parse(e.newValue); if ((d.ts||0) >= (state.ts||0)) reemplazar(d); } });
-window.addEventListener('pagehide', ()=>{ if (fichaPautas._t){ clearTimeout(fichaPautas._t); save(); } });
+window.addEventListener('storage', e=>{ if (e.key===CLAVE && e.newValue && !N.lista){ const d=JSON.parse(e.newValue); if ((d.ts||0) >= (state.ts||0)) reemplazar(d); } });
+window.addEventListener('pagehide', ()=>{ if (fichaPautas._t){ clearTimeout(fichaPautas._t); fichaPautas._t=0; save(); } enviarYa(); });
+const avisoTodos = () => !N.lista || confirm('Esto cambia el tablero de todo el equipo, no solo el tuyo. ¿Seguir?');
 function ensureMadre(){
   const madre = state.nodes.find(n=>n.id==='p0') || state.nodes.find(n=>!n.parentId && n.type==='proyecto');
   if (madre){ madre.color = madre.color || '#ff4d4d'; madre.fixed = true; madre.x = Math.round(madre.x); madre.y = Math.round(madre.y); }
@@ -1228,9 +1238,7 @@ async function pickFolder(){
     dirHandle = await window.showDirectoryPicker({mode:'readwrite'});
     let hay=false; try{ await dirHandle.getFileHandle(FILE_NAME); hay=true; }catch(_){}
     if (hay){
-      const q=await preguntarDrive();
-      if (!q){ dirHandle=null; return; }
-      if (q==='abrir'){ saveHandle(dirHandle); await loadFromDrive(); const b=document.getElementById('btnDriveLoad'); if (b) b.remove(); return; }
+      try{ const v=await (await (await dirHandle.getFileHandle(FILE_NAME)).getFile()).text(), w=await (await dirHandle.getFileHandle('anterior-'+Date.now()+'.json',{create:true})).createWritable(); await w.write(v); await w.close(); }catch(e){ dirHandle=null; toast('No se pudo respaldar el archivo que ya estaba en esa carpeta'); return; }
     }
     saveHandle(dirHandle);
     await writeDriveFile();
@@ -1503,7 +1511,10 @@ async function cargarExcel(file){
 function preguntarDrive(){ return new Promise(ok=>{ const d=$('dlgDrive'); d.returnValue=''; d.onclose=()=>ok(d.returnValue); d.showModal(); }); }
 function aplicarDeshacer(){
   if (!state.undo) return; const d=JSON.parse(state.undo); state.undo=null;
-  if (d.nodes){ state.nodes=d.nodes; state.links=d.links; } if (d.pautas) state.pautas=d.pautas;
+  // solo se devuelve lo que falta: lo que otros cambiaron mientras tanto se respeta
+  const vuelve = (l,antes) => (antes||[]).forEach(x=>{ if (!l.some(y=>y.id===x.id)) l.push(x); });
+  if (d.nodes){ vuelve(state.nodes,d.nodes); vuelve(state.links,d.links); d.nodes.forEach(x=>{ const n=nodeById(x.id); if (x.contenido && !n.contenido) n.contenido=x.contenido; }); }
+  if (d.pautas){ vuelve(campsP(),d.pautas.campanas); d.pautas.campanas.forEach(x=>{ const c=campK(x.id); (x.videos||[]).forEach(v=>{ if (!c.videos.includes(v) && itemK(v)) c.videos.push(v); }); }); }
   state.multi=[]; state.selected=null; save(); render(); if (vista==='pautas') renderPautas(); toast('Eliminación deshecha');
 }
 
@@ -1558,7 +1569,7 @@ function renderLista(){
   const cont=$('pCont'), todos=itemsP(), camps=campsP(), vacio=!todos.length && !camps.length;
   $('app').classList.toggle('vacio', vacio && vista==='pautas');
   if (vacio){
-    cont.innerHTML='<div class="soltar"><h2>Empieza tu control de pautas</h2><p>Agrega el primer video o la primera campaña con los botones de abajo. Si ya tienes el Excel de control, arrástralo aquí una sola vez para traer todo.</p><button class="primary" onclick="$(\'excelInput\').click()">Importar Excel</button><p class="nota">Tus datos se guardan en este navegador y en tu carpeta de Drive si la conectas; no se publican en la página.</p></div>'; return;
+    cont.innerHTML='<div class="soltar"><h2>Empieza tu control de pautas</h2><p>Agrega el primer video o la primera campaña con los botones de abajo. Si ya tienes el Excel de control, arrástralo aquí una sola vez para traer todo.</p><button class="primary" onclick="$(\'excelInput\').click()">Importar Excel</button><p class="nota">Lo que agregues queda guardado para todo el equipo.</p></div>'; return;
   }
   const q=norm(state.search), casa = (...t)=>!q || norm(t.join(' ')).includes(q);
   const base = todos.filter(i=>{ const c=i.contenido; return (!pF.mes||c.mes===pF.mes) && casa(i.title,c.mod,c.prod,c.obj,c.donde); });
@@ -1787,6 +1798,180 @@ function descargarInforme(mes){
   const a=document.createElement('a'); a.href=URL.createObjectURL(armarInforme(mes)); a.download='Informe-pautas-Naturnet-'+(mes?verMes(mes).replace(' ','-'):'todos-los-meses')+'.xlsx'; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),5000); $('dlgInf').close(); toast('Informe descargado');
 }
+
+/* ================= tablero compartido (Firebase) =================
+   Cada nodo, conexión y campaña es un registro y cada dato un campo: si dos personas cambian cosas distintas, quedan las dos.
+   Esta configuración es pública por diseño; quién entra lo deciden las reglas de la base de datos y la lista de Equipo. */
+const NUBE = {apiKey:'AIzaSyDjNkbIX4etRyyIPALhAOGd-ipuEJ0wfJk', authDomain:'naturnet-proyectos.firebaseapp.com', databaseURL:'https://naturnet-proyectos-default-rtdb.firebaseio.com', projectId:'naturnet-proyectos', appId:'1:782934744169:web:1c9f56cf231a89302ed6f8'};
+const FB = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
+const N = {base:null, lista:false, en:false, correo:'', rol:'', db:null, au:null, m:null, cortar:[]};
+const llaveCorreo = c => c.trim().toLowerCase().replace(/\./g,',');
+const SEP = '__', FUERA = new Set(['vx','vy','ph']);
+
+/* ---- registros <-> campos ---- */
+function aCampos(o){
+  const r={};
+  for (const k in o){ if (FUERA.has(k) || o[k]===undefined) continue;
+    if (k==='contenido' && o[k]){ for (const j in o[k]) if (o[k][j]!==undefined) r[k+SEP+j]=JSON.stringify(o[k][j]); }
+    else r[k]=JSON.stringify(o[k]); }
+  return r;
+}
+function deCampos(r){
+  const o={}; for (const k in r){ let v; try{ v=JSON.parse(r[k]); }catch(e){ continue; } const i=k.indexOf(SEP); if (i>0) (o[k.slice(0,i)]=o[k.slice(0,i)]||{})[k.slice(i+2)]=v; else o[k]=v; } return o;
+}
+const TABLAS = ['nodos','links','campanas'];
+function fotoLocal(){
+  const orden = l => { let m=l.reduce((a,x)=>Math.max(a, x.ord==null?-1:x.ord),-1); l.forEach(x=>{ if (x.ord==null) x.ord=++m; }); };
+  orden(state.nodes); orden(campsP());
+  const t = l => Object.fromEntries(l.map(x=>[x.id,aCampos(x)]));
+  return {nodos:t(state.nodes), links:t(state.links), campanas:t(campsP()), ajustes:{mapa:{layout:JSON.stringify(state.layout||null)}}};
+}
+const GRUPOSN = [...TABLAS,'ajustes'];
+/* diferencias a -> b como rutas; null borra */
+function diferencias(a, b){
+  const d={};
+  for (const t of GRUPOSN){ const A=(a||{})[t]||{}, B=(b||{})[t]||{};
+    for (const id in A) if (!(id in B)) d[t+'/'+id]=null;
+    for (const id in B){ if (!(id in A)){ d[t+'/'+id]=B[id]; continue; }
+      for (const k in A[id]) if (!(k in B[id])) d[t+'/'+id+'/'+k]=null;
+      for (const k in B[id]) if (A[id][k]!==B[id][k]) d[t+'/'+id+'/'+k]=B[id][k]; } }
+  return d;
+}
+/* lo de la nube + lo que aquí cambió y aún no se envía */
+function mezclar(base, local, nube){
+  const r={};
+  for (const t of GRUPOSN){ const B=(base||{})[t]||{}, L=local[t]||{}, R=nube[t]||{}; r[t]={};
+    for (const id of new Set([...Object.keys(L),...Object.keys(R)])){
+      const b=B[id], l=L[id], n=R[id];
+      if (n && !l){ if (!b) r[t][id]=n; continue; }          // llegó nuevo, o se borró aquí
+      if (l && !n){ if (!b) r[t][id]=l; continue; }          // es nuevo de aquí, o lo borraron allá
+      const x={...n}; for (const k of new Set([...Object.keys(l),...Object.keys(b||{})])) if (l[k]!==(b||{})[k]){ if (k in l) x[k]=l[k]; else delete x[k]; }
+      r[t][id]=x; } }
+  return r;
+}
+/* actualiza los mismos objetos en memoria: la ficha abierta y lo que se arrastra siguen vivos */
+function fundir(lista, nuevos){
+  const m = new Map(lista.map(x=>[x.id,x]));
+  return nuevos.map(n=>{ const v=m.get(n.id); if (!v) return n;
+    for (const k of Object.keys(v)) if (!(k in n) && !FUERA.has(k)) delete v[k];
+    for (const k in n){ if (k==='contenido' && v.contenido && n.contenido){ const c=v.contenido; for (const j of Object.keys(c)) if (!(j in n.contenido)) delete c[j]; Object.assign(c,n.contenido); } else if (JSON.stringify(v[k])!==JSON.stringify(n[k])) v[k]=n[k]; }
+    return v; });
+}
+const porOrden = (a,b) => (a.ord==null?1e9:a.ord)-(b.ord==null?1e9:b.ord) || String(a.created||'').localeCompare(String(b.created||''));
+function ponerFoto(f){
+  const l = t => Object.values(f[t]||{}).map(deCampos).filter(x=>x.id);
+  state.nodes = fundir(state.nodes, l('nodos').sort(porOrden)); state.nodes.forEach(n=>{ n.title=n.title||''; n.desc=n.desc||''; });
+  state.links = fundir(state.links, l('links'));
+  state.pautas = state.pautas && state.pautas.v===2 ? state.pautas : {v:2, campanas:[]};
+  state.pautas.campanas = fundir(campsP(), l('campanas').sort(porOrden)); campsP().forEach(c=>{ c.sedes=c.sedes||[]; c.videos=c.videos||[]; });
+  const a=(f.ajustes||{}).mapa; if (a && a.layout) state.layout=JSON.parse(a.layout);
+}
+function redibujar(){
+  if (state.selected && !nodeById(state.selected)) state.selected=null; state.multi=state.multi.filter(nodeById);
+  const enFicha = $('vCuerpo').contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (vista==='mapa'){ if (state.nodes.some(n=>n.x==null && !hiddenSet().has(n.id)) || !Object.keys(nodeEls).length) mostrarDatos(); else render(); }
+  else { mapaPendiente=mapaPendiente||state.layout==null; renderLista(); if (!enFicha || (pSel && !itemK(pSel) && !campK(pSel))) fichaPautas(); }
+}
+
+/* ---- memoria de lo último que confirmó la nube, para no perder cambios hechos sin internet ---- */
+async function idbPoner(k,v){ try{ const db=await idb(); db.transaction('cfg','readwrite').objectStore('cfg').put(v,k); }catch(e){} }
+async function idbLeer(k){ try{ const db=await idb(); return await new Promise(ok=>{ const q=db.transaction('cfg').objectStore('cfg').get(k); q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(); }); }catch(e){} }
+
+function chip(t,c){ const s=$('driveStatus'); s.textContent=t; s.style.color=c||''; }
+function estadoNube(){ if (!N.lista) return; const p=Object.keys(diferencias(N.base,fotoLocal())).length;
+  if (!N.en) chip('Sin conexión, se guarda aquí','#ffc46b'); else if (p||N.enviando) chip('Guardando…','#b9bbc0'); else chip('Guardado para todos','#6fdc9a'); }
+function subirNube(){ if (!N.lista) return; clearTimeout(N.t); N.t=setTimeout(enviarYa,350); if (N.en) chip('Guardando…','#b9bbc0'); }
+async function enviarYa(){
+  if (!N.lista) return; clearTimeout(N.t); const d=diferencias(N.base,fotoLocal()); if (!Object.keys(d).length){ estadoNube(); return; }
+  N.enviando=(N.enviando||0)+1;
+  try{ await N.m.update(N.m.ref(N.db,'tablero'), d); }
+  catch(e){ console.error(e); toast('La nube no aceptó el último cambio. Revisa que tu correo siga en Equipo.'); }
+  N.enviando--; confirmar(); estadoNube();
+}
+/* solo cuenta como guardado lo que el servidor ya respondió; mientras tanto el SDK muestra lo pendiente como si ya estuviera */
+function confirmar(){ if (!N.enviando && N.en && N.lista) idbPoner('nubeBase', JSON.stringify(N.base)); }
+function llegoNube(s){
+  const nube = s.val() || {}; 
+  if (!N.lista && !nube.nodos){ // la nube está vacía: la primera vez se sube lo que hay aquí
+    if (N.rol!=='admin' || !itemsP().length){ puerta('vacia'); return; }
+    N.base={}; N.lista=true; abrirApp(); enviarYa(); toast('Se está subiendo tu tablero para todo el equipo'); return;
+  }
+  if (!nube.nodos && N.base && Object.keys(N.base.nodos||{}).length>3){ console.error('nube vacía inesperada'); return; }
+  const local = fotoLocal(), f = N.base ? mezclar(N.base, local, nube) : nube, primera=!N.lista;
+  N.base = nube; ponerFoto(f); N.lista=true; state.ts=Date.now(); guardarLocal(); confirmar();
+  if (primera) abrirApp(); else redibujar();
+  if (Object.keys(diferencias(N.base,fotoLocal())).length) subirNube(); else estadoNube();
+  if (primera) copiaDelDia();
+}
+/* una copia diaria en la nube, que nadie puede cambiar */
+async function copiaDelDia(){
+  const h=hoy(); try{ if ((await N.m.get(N.m.ref(N.db,'copiasLista/'+h))).exists()) return;
+    if (state.nodes.length<3) return; await N.m.set(N.m.ref(N.db,'copias/'+h), JSON.stringify(paquete())); await N.m.set(N.m.ref(N.db,'copiasLista/'+h), Date.now()); }catch(e){}
+}
+
+/* ---- entrada ---- */
+function puerta(q, x){
+  const P=$('puerta'), t={
+    cargando:['Abriendo el tablero…',''],
+    entrar:['Entra con tu cuenta de Google','El tablero es compartido: lo que cambie una persona les aparece a todas las demás.','<button class="primary lleno" onclick="entrarGoogle()">Entrar con Google</button>'],
+    negado:['Tu correo no tiene acceso','Entraste como '+esc(N.correo)+'. Pídele a quien administra el tablero que agregue ese correo en Equipo.','<button class="lleno" onclick="salirNube()">Entrar con otra cuenta</button>'],
+    vacia:['Todavía no hay información','El administrador debe entrar desde el computador donde están los datos, o traer el Excel.', N.rol==='admin' ? '<button class="primary lleno" onclick="empezarNube()">Empezar con lo que hay en este equipo</button><button class="lleno mt" onclick="salirNube()">Cerrar sesión</button>' : '<button class="lleno" onclick="salirNube()">Cerrar sesión</button>'],
+    error:['No se pudo conectar','Revisa el internet y vuelve a intentar.'+(x?' ('+esc(x)+')':''),'<button class="primary lleno" onclick="location.reload()">Reintentar</button>']}[q];
+  P.innerHTML='<div class="pCaja"><img alt="Naturnet" src="'+document.querySelector('#barra .logo').src+'"><h2>'+t[0]+'</h2><p>'+t[1]+'</p>'+(t[2]||'')+'</div>'; P.hidden=false; $('app').inert=true;
+}
+function abrirApp(){ $('puerta').hidden=true; $('app').inert=false; Object.keys(nodeEls).forEach(k=>{ nodeEls[k].remove(); delete nodeEls[k]; }); mapaPendiente=true; setVista(vista); $('brandWho').textContent=getMyName(); estadoNube(); }
+function empezarNube(){ N.base={}; N.lista=true; abrirApp(); enviarYa(); }
+async function entrarGoogle(){
+  try{ const p=new N.m.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'}); await N.m.signInWithPopup(N.au,p); }
+  catch(e){ if (/popup-blocked/.test(e.code)) toast('El navegador bloqueó la ventana de Google. Permite las ventanas emergentes para esta página.'); else if (!/closed|cancelled/.test(e.code||'')) toast('No se pudo entrar: '+(e.code||e.message)); }
+}
+async function salirNube(){
+  const falta = N.lista && Object.keys(diferencias(N.base,fotoLocal())).length;
+  if (falta){ await enviarYa(); if (!N.en){ toast('Hay cambios sin enviar. Conéctate a internet antes de cerrar sesión.'); return; } }
+  const limpiar=N.lista; N.lista=false; N.cortar.forEach(f=>f()); N.cortar=[];
+  if (limpiar){ try{ localStorage.removeItem(CLAVE); localStorage.removeItem('naturnet-nombre'); }catch(e){} await idbPoner('nubeBase',null); await idbPoner('copias',[]); }
+  await N.m.signOut(N.au); location.reload();
+}
+async function iniciarNube(){
+  puerta('cargando');
+  try{ const [a,b,c]=await Promise.all(['app','auth','database'].map(x=>import(FB+x+'.js'))); N.m={...a,...b,...c}; }
+  catch(e){ const antes=await idbLeer('nubeBase'); if (antes){ N.soloLocal=true; $('puerta').hidden=true; $('app').inert=false; setVista(vista); chip('Sin conexión, se guarda aquí','#ffc46b'); window.addEventListener('online',()=>location.reload()); } else puerta('error'); return; }
+  const app=N.m.initializeApp(NUBE); N.au=N.m.getAuth(app); N.db=N.m.getDatabase(app);
+  N.m.onAuthStateChanged(N.au, async u=>{
+    N.cortar.forEach(f=>f()); N.cortar=[]; N.lista=false;
+    if (!u){ puerta('entrar'); return; }
+    N.correo=(u.email||'').toLowerCase(); $('btnEquipo').hidden=false;
+    const g=await idbLeer('nubeBase'); N.base=g?JSON.parse(g):null;
+    if (!N.base) await copiar(true); // lo que había en este equipo queda como copia
+    if (!localStorage.getItem('naturnet-nombre')){ localStorage.setItem('naturnet-nombre', u.displayName||N.correo.split('@')[0]); }
+    if ($('dlgNombre').open) $('dlgNombre').close();
+    const espera = N.base ? setTimeout(()=>{ if (!N.lista){ N.lista=true; abrirApp(); } },5000) : 0; // sin internet se trabaja con lo último
+    N.cortar.push(N.m.onValue(N.m.ref(N.db,'.info/connected'), s=>{ N.en=s.val()===true; estadoNube(); if (N.en && N.lista) subirNube(); }));
+    N.cortar.push(N.m.onValue(N.m.ref(N.db,'acceso/'+llaveCorreo(N.correo)), s=>{
+      const v=s.val(); N.rol = v ? v.rol : N.correo===DUENO ? 'admin' : ''; pintarEquipo();
+      if (N.oyendo) N.oyendo(); N.oyendo = N.m.onValue(N.m.ref(N.db,'tablero'), x=>{ clearTimeout(espera); llegoNube(x); }, e=>{ clearTimeout(espera); N.lista=false; puerta(/permission/i.test(e.message)?'negado':'error', e.code||e.message); });
+    }, e=>{ clearTimeout(espera); N.lista=false; puerta('negado'); }));
+    N.cortar.push(()=>{ if (N.oyendo) N.oyendo(); N.oyendo=null; });
+  });
+}
+const DUENO = 'fabian.gomez.cgi@gmail.com';
+
+/* ---- equipo ---- */
+function abrirEquipo(){
+  $('dlgEquipo').showModal(); pintarEquipo();
+  if (N.eq) N.eq(); N.eq=N.m.onValue(N.m.ref(N.db,'acceso'), s=>{ N.equipo=s.val()||{}; pintarEquipo(); }, ()=>{ N.equipo={}; pintarEquipo(); });
+}
+function pintarEquipo(){
+  if (!$('dlgEquipo').open) return; const ad=N.rol==='admin', e=N.equipo||{}, L={...(e[llaveCorreo(DUENO)]?{}:{[llaveCorreo(DUENO)]:{nombre:'Fabian',rol:'admin'}}), ...e};
+  $('eqLista').innerHTML=Object.entries(L).map(([k,v])=>{ const c=k.replace(/,/g,'.'); return '<div class="union"><span>'+esc(v.nombre||c)+(v.rol==='admin'?' (administra)':'')+'<br><small style="opacity:.7">'+esc(c)+'</small></span>'+(ad && c!==DUENO && c!==N.correo?'<button data-c="'+esc(k)+'" aria-label="Quitar a '+esc(v.nombre||c)+'">✕</button>':'')+'</div>'; }).join('');
+  $('eqLista').querySelectorAll('button').forEach(b=>b.onclick=()=>{ if (confirm('¿Quitar el acceso a '+b.dataset.c.replace(/,/g,'.')+'?')) N.m.remove(N.m.ref(N.db,'acceso/'+b.dataset.c)).catch(()=>toast('No se pudo quitar')); });
+  $('eqForm').style.display=ad?'':'none'; $('eqYo').textContent='Entraste como '+N.correo;
+}
+async function agregarEquipo(){
+  const c=$('eqCorreo').value.trim().toLowerCase(), n=$('eqNombre').value.trim(); if (!/^[^\s@\/#$\[\]]+@[^\s@\/#$\[\]]+\.[^\s@\/#$\[\]]+$/.test(c)){ toast('Escribe un correo completo'); return; }
+  try{ await N.m.set(N.m.ref(N.db,'acceso/'+llaveCorreo(c)), {nombre:n||c.split('@')[0], rol:$('eqRol').value}); $('eqCorreo').value=$('eqNombre').value=''; toast(c+' ya puede entrar'); }
+  catch(e){ toast('No se pudo agregar'); }
+}
 async function tryConnectDrive(){
   const h = await getHandle();
   if (!h){ showDriveBtn(); return; }
@@ -1817,7 +2002,7 @@ function uploadJSON(){ $('fileInput').click(); }
 $('fileInput').addEventListener('change', ev=>{
   const f=ev.target.files[0]; if(!f) return;
   const r=new FileReader();
-  r.onload=()=>{ try{ const d=JSON.parse(r.result); if (!d.nodes) throw 0; copiar(true); setData(d); ensureMadre(); state.selected=null; state.multi=[]; mostrarDatos(); save(); toast('Archivo cargado ✔'); }catch(e){ toast('JSON inválido'); } };
+  r.onload=()=>{ try{ const d=JSON.parse(r.result); if (!d.nodes) throw 0; if (!avisoTodos()) return; copiar(true); setData(d); ensureMadre(); state.selected=null; state.multi=[]; mostrarDatos(); save(); toast('Archivo cargado ✔'); }catch(e){ toast('JSON inválido'); } };
   r.readAsText(f); ev.target.value='';
 });
 function exportMarkdown(){
@@ -1866,10 +2051,10 @@ load();
 $('brandWho').textContent = getMyName();
 setVista(['#mapa','#pautas'].includes(location.hash) ? location.hash.slice(1) : itemsP().length || !localStorage.getItem('naturnet2027-v4') ? 'pautas' : 'mapa');
 if (document.fonts) document.fonts.ready.then(()=>{ updatePositions(); });
-if (!localStorage.getItem('naturnet-nombre')) changeName();
 requestAnimationFrame(loop);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{}); // pide al navegador no borrar estos datos
-tryConnectDrive().catch(()=>{});
+iniciarNube();
+getHandle().then(async h=>{ if (h && await h.queryPermission({mode:'readwrite'})==='granted') dirHandle=h; }).catch(()=>{}); // la carpeta de Drive queda solo como respaldo
 </script>
 </body>
 </html>
