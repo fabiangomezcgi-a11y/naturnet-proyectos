@@ -236,6 +236,7 @@
   .pBloque{display:flex; flex-direction:column; gap:16px;} .pBloque h3{font-size:19px; font-weight:500; line-height:1.2;}
   .gran{position:relative; width:100%; min-height:0; padding:0; aspect-ratio:4/3; border-radius:18px; overflow:hidden; background:#17181a;} .gran img{width:100%; height:100%; object-fit:contain;} .gran .play{position:absolute; width:52px; height:52px; border-radius:50%; background:#fff; color:#111; display:grid; place-items:center;} .gran .play svg{fill:currentColor; stroke:none; margin-left:3px;}
   .union{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 9px 9px 14px; border-radius:14px; background:rgba(0,0,0,.25); margin-bottom:6px;} .union button{min-height:30px; width:30px; padding:0; flex:none;}
+  .union button.rec{width:auto; padding:0 13px; margin:0;}
   .aviso{padding:11px 14px; border-radius:14px; background:rgba(255,184,77,.13); color:#ffd596; font-size:13.5px;}
   #vistaPautas.conPanel .dock{left:calc(50% - 177px);}
   .pautaTag{color:#fff!important; background:var(--rojo); border-radius:99px; padding:0 8px;}
@@ -299,6 +300,7 @@
         <button onclick="pickFolder()" title="Guarda el archivo directamente en una carpeta de Drive"><svg class="i"><use href="#i-drive"/></svg>Carpeta Drive</button>
         <button onclick="downloadJSON()"><svg class="i"><use href="#i-bajar"/></svg>JSON</button>
         <button onclick="uploadJSON()"><svg class="i"><use href="#i-subir"/></svg>Abrir JSON</button>
+        <button onclick="abrirCopias()"><svg class="i"><use href="#i-lista"/></svg>Recuperar una copia</button>
         <hr>
         <button onclick="$('excelInput').click()"><svg class="i"><use href="#i-cuenta"/></svg>Importar Excel de pautas</button>
         <hr>
@@ -400,6 +402,7 @@
 <dialog id="dlgInf"><h2>Informe y conciliación</h2><p>Un Excel con el resumen, las campañas, el costo por clic y por mensaje, el gasto por sede y la hoja para el contador.</p>
   <div class="field"><label for="infMes">Periodo</label><select id="infMes"></select></div><div id="infFalta"></div>
   <button class="primary lleno" id="infBajar" onclick="descargarInforme($('infMes').value)">Descargar Excel</button><button class="lleno mt" onclick="this.closest('dialog').close()">Cerrar</button></dialog>
+<dialog id="dlgCopias"><h2>Recuperar una copia</h2><p>La página guarda copias mientras trabajas en este navegador.</p><div id="lCopias" style="max-height:46vh;overflow:auto"></div><button class="lleno" onclick="this.closest('dialog').close()">Cerrar</button></dialog>
 <dialog id="dlgDrive"><h2>Esa carpeta ya tiene un tablero</h2><p>Elige cuál quieres conservar.</p><form method="dialog"><button class="primary lleno" value="abrir">Abrir el de la carpeta</button><button class="lleno mt" value="guardar">Reemplazarlo por lo que veo ahora</button><button class="lleno mt" value="">Cancelar</button></form></dialog>
 <datalist id="lMod"></datalist><datalist id="lObj"></datalist><datalist id="lDonde"></datalist><datalist id="lProd"></datalist><datalist id="lPlat"></datalist>
 <dialog id="dlgVideo"><iframe id="dvMarco" title="Video" allow="autoplay; encrypted-media; fullscreen"></iframe><div class="pie"><a class="btn" id="dvAbrir" target="_blank" rel="noopener">Abrir en su página</a><button onclick="this.closest('dialog').close()">Cerrar</button></div></dialog>
@@ -413,7 +416,7 @@ const NODE_W = 228, NODE_H = 96;
 let state = {
   nodes: [], links: [], selected: null, connectMode:false, connectSrc:null,
   pan:{x:0,y:0}, zoom:1, search:'', filter:'', filterTag:'',
-  marquee:false, multi:[], undo:null, found:null, layout:null, pautas:null
+  marquee:false, multi:[], undo:null, found:null, layout:null, pautas:null, ts:0
 };
 let dirHandle = null;
 const RAMA = 'contenidos';
@@ -446,14 +449,42 @@ function seed(){
 }
 
 /* ---------- persistencia (misma clave y mismo formato de siempre) ---------- */
+const CLAVE = 'naturnet2027-v4';
+const paquete = () => ({nodes:state.nodes, links:state.links, layout:state.layout, pautas:state.pautas, ts:state.ts});
+function guardarLocal(){
+  try{ localStorage.setItem(CLAVE, JSON.stringify(paquete())); return true; }
+  catch(e){ toast('El navegador se quedó sin espacio y no guardó este cambio. Quita alguna portada o conecta la carpeta de Drive.'); return false; }
+}
 function save(){
-  try{ localStorage.setItem('naturnet2027-v4', JSON.stringify({nodes:state.nodes, links:state.links, layout:state.layout, pautas:state.pautas})); }
-  catch(e){ toast('El navegador se quedó sin espacio y no guardó este cambio. Quita alguna portada o conecta la carpeta de Drive.'); }
+  state.ts = Date.now(); guardarLocal(); copiar();
   if (dirHandle){
     clearTimeout(save._t);
     save._t = setTimeout(writeDriveFile, 1000);
   }
 }
+/* copias automáticas en este navegador: una cada 10 minutos de trabajo y siempre antes de reemplazar el tablero */
+async function copiar(ya){
+  if (!ya && Date.now()-(copiar._t||0) < 6e5) return; copiar._t = Date.now();
+  if (!ya && !state.nodes.length) return;
+  const j = JSON.stringify(paquete());
+  try{ const db=await idb(), s=db.transaction('cfg','readwrite').objectStore('cfg'), q=s.get('copias');
+    q.onsuccess=()=>{ const l=q.result||[]; if (l.length && l[0].j===j) return; l.unshift({t:Date.now(), j}); s.put(l.slice(0,20),'copias'); }; }catch(e){}
+}
+async function leerCopias(){ try{ const db=await idb(); return await new Promise(ok=>{ const q=db.transaction('cfg').objectStore('cfg').get('copias'); q.onsuccess=()=>ok(q.result||[]); q.onerror=()=>ok([]); }); }catch(e){ return []; } }
+async function abrirCopias(){
+  const l = await leerCopias(), B=$('lCopias');
+  B.innerHTML = l.length ? l.map((c,i)=>{ const d=JSON.parse(c.j), v=d.nodes.filter(n=>n.contenido).length, k=((d.pautas||{}).campanas||[]).length; return '<div class="union"><span>'+new Date(c.t).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'<br><small style="opacity:.7">'+d.nodes.length+' nodos, '+v+' videos, '+k+' campañas</small></span><button class="rec" data-i="'+i+'">Recuperar</button></div>'; }).join('') : '<p>Todavía no hay copias en este navegador.</p>';
+  B.querySelectorAll('button').forEach(b=>b.onclick=async()=>{ const c=l[+b.dataset.i]; await copiar(true); reemplazar(JSON.parse(c.j)); save(); $('dlgCopias').close(); toast('Copia recuperada. Lo que tenías antes también quedó guardado como copia'); });
+  $('dlgCopias').showModal();
+}
+/* cambia el tablero completo y vuelve a dibujar donde estés */
+function reemplazar(d){
+  setData(d); state.ts = d.ts || Date.parse(d.updatedAt||0) || 0; ensureMadre(); state.multi=[]; if (!nodeById(state.selected)) state.selected=null;
+  if (vista==='mapa') render(); else { mapaPendiente=mapaPendiente || state.layout==null; renderLista(); if (!document.activeElement || !$('vCuerpo').contains(document.activeElement)) fichaPautas(); }
+}
+/* si la página está abierta en otra pestaña, las dos quedan iguales */
+window.addEventListener('storage', e=>{ if (e.key===CLAVE && e.newValue){ const d=JSON.parse(e.newValue); if ((d.ts||0) >= (state.ts||0)) reemplazar(d); } });
+window.addEventListener('pagehide', ()=>{ if (fichaPautas._t){ clearTimeout(fichaPautas._t); save(); } });
 function ensureMadre(){
   const madre = state.nodes.find(n=>n.id==='p0') || state.nodes.find(n=>!n.parentId && n.type==='proyecto');
   if (madre){ madre.color = madre.color || '#ff4d4d'; madre.fixed = true; madre.x = Math.round(madre.x); madre.y = Math.round(madre.y); }
@@ -468,10 +499,10 @@ function setData(d){
 }
 function load(){
   try{
-    const raw = localStorage.getItem('naturnet2027-v4');
-    if (raw){ setData(JSON.parse(raw)); ensureMadre(); }
+    const raw = localStorage.getItem(CLAVE);
+    if (raw){ const d=JSON.parse(raw); setData(d); state.ts=d.ts||0; ensureMadre(); }
     else seed();
-  }catch(e){ console.error(e); seed(); }
+  }catch(e){ console.error(e); try{ localStorage.setItem(CLAVE+'-dañado', localStorage.getItem(CLAVE)||''); }catch(_){} seed(); }
   if (!state.pautas) state.pautas = {v:2, campanas:[]};
 }
 async function writeDriveFile(){
@@ -1238,12 +1269,21 @@ async function romperDrive(){
   }
   toast('La carpeta de Drive ya no está disponible en esa ruta (¿se movió/renombró o Drive está sin sincronizar?). Dale 🔄 y, si pide elegir carpeta, elige la misma de siempre');
 }
-async function loadFromDrive(){
+function localMasNuevo(d){
+  const a=state.ts||0, b=Date.parse(d.updatedAt||0)||0; if (a) return a>b;
+  return !!(itemsP().length||campsP().length) && !((d.pautas||{}).campanas||[]).length && !(d.nodes||[]).some(n=>n.contenido);
+}
+async function loadFromDrive(preguntar){
   try{
     const fh = await dirHandle.getFileHandle(FILE_NAME);
     const f = await fh.getFile();
     const d = JSON.parse(await f.text());
-    setData(d); ensureMadre(); state.selected=null; state.multi=[];
+    if (localMasNuevo(d)){ // lo de este equipo es más reciente: no se pierde
+      const q = preguntar ? await preguntarDrive() : 'guardar';
+      if (!q) return;
+      if (q==='guardar'){ await copiar(true); await writeDriveFile(); const i2=document.getElementById('driveStatus'); i2.textContent='Conectado'; i2.style.color='#6fdc9a'; return; }
+    }
+    await copiar(true); setData(d); state.ts=Date.parse(d.updatedAt||0)||Date.now(); guardarLocal(); ensureMadre(); state.selected=null; state.multi=[];
     mostrarDatos();
     const ind=document.getElementById('driveStatus'); ind.textContent='Conectado'; ind.style.color='#6fdc9a';
     toast('Cargado desde Drive ✔'+(d.updatedAt?' ('+new Date(d.updatedAt).toLocaleString('es-CO')+')':''));
@@ -1270,7 +1310,7 @@ function showDriveBtn(){
     }
     let p = await dirHandle.queryPermission({mode:'readwrite'});
     if (p!=='granted'){ p = await dirHandle.requestPermission({mode:'readwrite'}).catch(()=>'denied'); if(p!=='granted'){ toast('Permiso denegado'); return; } }
-    await loadFromDrive(); if (dirHandle) b.remove();
+    await loadFromDrive(true); if (dirHandle) b.remove();
   };
   $('driveSlot').appendChild(b);
 }
@@ -1628,7 +1668,7 @@ function fichaPautas(){
       if (c && ['inv','res','clics','alc','imp'].includes(k)) c.corte=hoy(); if (k==='clics') c.clicsAprox=false;
       if (i && k==='pub') i.date=v||null;
       if ($('vCalc')) $('vCalc').innerHTML=calculos(c);
-      clearTimeout(fichaPautas._t); fichaPautas._t=setTimeout(()=>{ if (i) toca(i); save(); renderLista(); },250);
+      clearTimeout(fichaPautas._t); fichaPautas._t=setTimeout(()=>{ fichaPautas._t=0; if (i) toca(i); save(); renderLista(); },250);
     });
     if (k==='link') e.addEventListener('change',()=>{ if (e.value.trim() && !urlOk(e.value.trim())) toast('El enlace debe empezar por https://'); else setTimeout(renderPautas,260); });
   });
@@ -1777,7 +1817,7 @@ function uploadJSON(){ $('fileInput').click(); }
 $('fileInput').addEventListener('change', ev=>{
   const f=ev.target.files[0]; if(!f) return;
   const r=new FileReader();
-  r.onload=()=>{ try{ const d=JSON.parse(r.result); if (!d.nodes) throw 0; setData(d); ensureMadre(); state.selected=null; state.multi=[]; mostrarDatos(); save(); toast('Archivo cargado ✔'); }catch(e){ toast('JSON inválido'); } };
+  r.onload=()=>{ try{ const d=JSON.parse(r.result); if (!d.nodes) throw 0; copiar(true); setData(d); ensureMadre(); state.selected=null; state.multi=[]; mostrarDatos(); save(); toast('Archivo cargado ✔'); }catch(e){ toast('JSON inválido'); } };
   r.readAsText(f); ev.target.value='';
 });
 function exportMarkdown(){
@@ -1828,6 +1868,7 @@ setVista(['#mapa','#pautas'].includes(location.hash) ? location.hash.slice(1) : 
 if (document.fonts) document.fonts.ready.then(()=>{ updatePositions(); });
 if (!localStorage.getItem('naturnet-nombre')) changeName();
 requestAnimationFrame(loop);
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{}); // pide al navegador no borrar estos datos
 tryConnectDrive().catch(()=>{});
 </script>
 </body>
