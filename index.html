@@ -119,6 +119,8 @@
   .collapseBtn:hover{background:#fff;}
   .connDot{position:absolute; left:50%; bottom:-9px; width:18px; height:18px; margin-left:-9px; border-radius:50%; background:#f59a23; border:3px solid #1b1c1e; cursor:crosshair; opacity:0; transition:opacity .15s;}
   .node:hover .connDot,.node.selected .connDot{opacity:1;}
+  .led{position:absolute; left:-6px; top:-6px; width:15px; height:15px; border-radius:50%; background:#3dff8b; border:2px solid #17181a; z-index:2; animation:led 1s ease-in-out infinite;}
+  @keyframes led{0%,100%{background:#3dff8b; box-shadow:0 0 7px 2px #3dff8b, 0 0 20px 6px rgba(61,255,139,.6);} 50%{background:#1b5a37; box-shadow:none;}}
   #marquee{position:absolute; border:1.5px dashed #fff; background:rgba(255,255,255,.08); border-radius:10px; pointer-events:none; z-index:15;}
 
   /* acciones, abajo al centro */
@@ -593,7 +595,7 @@ function buildTree(){
 
 /* ---------- render ---------- */
 const nodeEls = {};
-let lineas = [], pulsos = [];
+let lineas = [];
 function render(){
   const hidden = hiddenSet();
   for (const id of Object.keys(nodeEls)){
@@ -605,7 +607,7 @@ function render(){
     if (!el){
       el = document.createElement('div');
       el.className='node'; el.dataset.id=n.id;
-      el.innerHTML = '<div class="cab"></div><div class="title"></div><div class="meta"></div><div class="prog"><i><b></b></i></div><button class="collapseBtn"></button><div class="connDot" title="Arrastra para conectar"></div>';
+      el.innerHTML = '<div class="cab"></div><div class="title"></div><div class="meta"></div><div class="prog"><i><b></b></i></div><button class="collapseBtn"></button><span class="led"></span><div class="connDot" title="Arrastra para conectar"></div>';
       el.addEventListener('pointerdown', ev=>{ if (!ev.target.closest('.collapseBtn')) nodePointerDown(ev, n.id); });
       el.querySelector('.connDot').addEventListener('pointerdown', ev=>startLinkDrag(ev, n.id));
       world.appendChild(el);
@@ -630,6 +632,8 @@ function render(){
     el.classList.toggle('madre', !!n.color);
     el.classList.toggle('found', state.found===n.id);
     el.classList.toggle('connect-src', state.connectSrc===n.id);
+    const led = enPauta(n) ? 'En pauta' : n.collapsed && descendantsOf(n.id).some(enPauta) ? 'Tiene videos en pauta' : '';
+    el.querySelector('.led').style.display = led ? '' : 'none'; el.querySelector('.led').title = led;
     el.classList.toggle('done', n.status==='finalizado');
     el.classList.toggle('apagado', hayFiltro() && !matches(n));
     const kids = childrenOf(n.id).length, cb = el.querySelector('.collapseBtn');
@@ -638,26 +642,27 @@ function render(){
     cb.setAttribute('aria-label', (n.collapsed?'Mostrar ':'Ocultar ')+kids+' hijo'+(kids>1?'s':''));
     cb.onclick = ev => { ev.stopPropagation(); n.collapsed=!n.collapsed; acomodar(); save(); };
   }
-  // líneas: padre-hijo continuas; las conexiones llevan un punto que avanza según el progreso
-  let svg = ''; lineas = []; pulsos = [];
+  // cables: por cada uno pasa una luz con el color y la velocidad del avance del nodo al que llega
+  let svg = LUCES; lineas = [];
   const par = (a,b) => a<b ? a+'|'+b : b+'|'+a, unidos = new Set();
   const op = (a,b) => hayFiltro() && !(matches(a)&&matches(b)) ? .15 : 1;
+  const cable = (a,b,tono,meta,extra) => { const z=zonaLuz(progressOf(meta)); lineas.push({a,b,z,fase:fase(a.id+b.id)});
+    svg += '<g class="cable" opacity="'+op(a,b)+'"><path class="hilo" fill="none" stroke="rgba(255,255,255,'+tono+')" stroke-width="2"/><path class="halo" pathLength="100" fill="none" stroke="'+z.c+'" stroke-width="9" stroke-linecap="round" stroke-dasharray="14 200" opacity=".28"/><path class="estela" pathLength="100" fill="none" stroke="'+z.c+'" stroke-width="3" stroke-linecap="round" stroke-dasharray="14 200"/><circle class="brillo" r="15" fill="url(#luz-'+z.id+')"/><circle class="pul" r="3.5" fill="#fff"/>'+(extra||'')+'</g>'; };
   for (const l of state.links){
     const a = nodeById(l.from), b = nodeById(l.to);
     if (!a || !b || !nodeEls[a.id] || !nodeEls[b.id]) continue;
-    unidos.add(par(a.id,b.id)); lineas.push({a,b,l});
-    svg += '<g opacity="'+op(a,b)+'"><path fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2"/><circle class="pul" r="4" fill="#fe011f"/><circle class="cor" r="7" fill="#26282b" stroke="rgba(255,255,255,.6)" stroke-width="1.5" style="pointer-events:all;cursor:pointer"><title>Clic para eliminar conexión</title></circle></g>';
+    unidos.add(par(a.id,b.id));
+    cable(a, b, .55, a.contenido && !b.contenido ? a : b, '<circle class="cor" r="7" fill="#26282b" stroke="rgba(255,255,255,.6)" stroke-width="1.5" style="pointer-events:all;cursor:pointer"><title>Clic para eliminar conexión</title></circle>');
+    lineas[lineas.length-1].l = l;
   }
   for (const n of state.nodes){
     const p = nodeById(n.parentId);
     if (!p || !nodeEls[n.id] || !nodeEls[p.id] || unidos.has(par(n.id,p.id))) continue;
-    lineas.push({a:p,b:n});
-    svg += '<g opacity="'+op(p,n)+'"><path fill="none" stroke="rgba(255,255,255,.34)" stroke-width="2"/></g>';
+    cable(p, n, .3, n);
   }
   edgesSvg.innerHTML = svg;
-  [...edgesSvg.children].forEach((g,i)=>{
-    const L = lineas[i]; L.p = g.querySelector('path'); L.c = g.querySelector('.cor'); L.pul = g.querySelector('.pul');
-    if (L.pul) pulsos.push(L);
+  edgesSvg.querySelectorAll('.cable').forEach((g,i)=>{
+    const L = lineas[i], q = s => g.querySelector(s); L.p=q('.hilo'); L.halo=q('.halo'); L.est=q('.estela'); L.bri=q('.brillo'); L.pul=q('.pul'); L.c=q('.cor');
     if (L.c) L.c.addEventListener('pointerdown', ev=>{ ev.stopPropagation(); state.undo = JSON.stringify({nodes:state.nodes, links:state.links}); state.links = state.links.filter(x=>x.id!==L.l.id); save(); render(); toast('Conexión eliminada · Ctrl+Z para deshacer'); });
   });
   updatePositions();
@@ -685,24 +690,35 @@ function updatePositions(){
       const s = dy>0, x1=a.x+NODE_W/2, x2=b.x+NODE_W/2, y1=s?a.y+nodeH(a):a.y, y2=s?b.y:b.y+nodeH(b), m=(y1+y2)/2;
       q=[x1,y1,x1,m,x2,m,x2,y2];
     }
-    L.q=q;
-    L.p.setAttribute('d','M'+q[0]+','+q[1]+' C'+q[2]+','+q[3]+' '+q[4]+','+q[5]+' '+q[6]+','+q[7]);
+    const d='M'+q[0]+','+q[1]+' C'+q[2]+','+q[3]+' '+q[4]+','+q[5]+' '+q[6]+','+q[7];
+    for (const p of [L.p,L.halo,L.est]) p.setAttribute('d',d);
+    L.largo = L.p.getTotalLength(); L.e = Math.max(3, Math.min(14, 6500/L.largo));
+    for (const p of [L.halo,L.est]) p.setAttribute('stroke-dasharray', L.e+' 200');
     if (L.c){ L.c.setAttribute('cx',(q[0]+q[6])/2); L.c.setAttribute('cy',(q[1]+q[7])/2); }
   }
   moverPulsos(performance.now());
 }
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* luz de los cables: rojo lento (en proceso), naranja medio (50 % o más), verde rápido (terminado) */
+const ZONAS = [{id:'rojo', c:'#ff1f3a', s:6}, {id:'naranja', c:'#ff9a1f', s:3}, {id:'verde', c:'#3dff8b', s:1.2}];
+const zonaLuz = pr => ZONAS[pr>=100 ? 2 : pr>=50 ? 1 : 0];
+const LUCES = '<defs>'+ZONAS.map(z=>'<radialGradient id="luz-'+z.id+'"><stop offset="0" stop-color="'+z.c+'" stop-opacity=".95"/><stop offset=".35" stop-color="'+z.c+'" stop-opacity=".45"/><stop offset="1" stop-color="'+z.c+'" stop-opacity="0"/></radialGradient>').join('')+'</defs>';
+const fase = t => { let h=0; for (const c of t) h=(h*31+c.charCodeAt(0))%997; return h*.618034%1; };
 function moverPulsos(t){
-  for (const L of pulsos){
-    if (!L.q) continue;
-    const pr = progressOf(L.a), q=L.q;
-    const u = quieto ? .25 : (t/1000*(0.06+pr/100*0.4)) % 1, v=1-u;
-    const A=v*v*v, B=3*v*v*u, C=3*v*u*u, D=u*u*u;
-    L.pul.setAttribute('cx',A*q[0]+B*q[2]+C*q[4]+D*q[6]); L.pul.setAttribute('cy',A*q[1]+B*q[3]+C*q[5]+D*q[7]);
-    L.pul.setAttribute('fill', pr>=100 ? '#6fdc9a' : '#fe011f');
+  for (const L of lineas){
+    if (!L.largo) continue;
+    const h = quieto ? 50 : ((t/1000/L.z.s + L.fase) % 1)*114, ver = h<=100;
+    L.halo.setAttribute('stroke-dashoffset',L.e-h); L.est.setAttribute('stroke-dashoffset',L.e-h);
+    L.bri.style.display = L.pul.style.display = ver ? '' : 'none';
+    if (ver){ const p=L.p.getPointAtLength(L.largo*h/100); for (const c of [L.bri,L.pul]){ c.setAttribute('cx',p.x); c.setAttribute('cy',p.y); } }
   }
 }
-function loop(t){ if (!quieto) moverPulsos(t); requestAnimationFrame(loop); }
+function loop(t){ if (!quieto && vista==='mapa') moverPulsos(t); requestAnimationFrame(loop); }
+/* en pauta: marcado para pauta (o con presupuesto de publicidad) mientras no haya terminado */
+function enPauta(n){
+  if (n.contenido){ const cs=campsDe(n); return cs.length ? cs.some(c=>['Activa','Programada',''].includes(c.estado||'')) : n.contenido.pauta==='si'; }
+  return !!n.budget && n.status!=='finalizado';
+}
 
 function startLinkDrag(ev, id){
   ev.stopPropagation(); ev.preventDefault();
