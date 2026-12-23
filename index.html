@@ -260,7 +260,7 @@
     #vistaPautas.conPanel .dock{display:none;}
     #vistaPautas .panel{position:fixed;} #vistaPautas .panel.open{height:72vh;}
   }
-  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important;}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important;} .node .led{animation:led 1s ease-in-out infinite!important;}}
 </style>
 </head>
 <body>
@@ -698,7 +698,6 @@ function updatePositions(){
   }
   moverPulsos(performance.now());
 }
-const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* luz de los cables: rojo lento (en proceso), naranja medio (50 % o más), verde rápido (terminado) */
 const ZONAS = [{id:'rojo', c:'#ff1f3a', s:6}, {id:'naranja', c:'#ff9a1f', s:3}, {id:'verde', c:'#3dff8b', s:1.2}];
 const zonaLuz = pr => ZONAS[pr>=100 ? 2 : pr>=50 ? 1 : 0];
@@ -707,13 +706,13 @@ const fase = t => { let h=0; for (const c of t) h=(h*31+c.charCodeAt(0))%997; re
 function moverPulsos(t){
   for (const L of lineas){
     if (!L.largo) continue;
-    const h = quieto ? 50 : ((t/1000/L.z.s + L.fase) % 1)*114, ver = h<=100;
+    const h = ((t/1000/L.z.s + L.fase) % 1)*114, ver = h<=100;
     L.halo.setAttribute('stroke-dashoffset',L.e-h); L.est.setAttribute('stroke-dashoffset',L.e-h);
     L.bri.style.display = L.pul.style.display = ver ? '' : 'none';
     if (ver){ const p=L.p.getPointAtLength(L.largo*h/100); for (const c of [L.bri,L.pul]){ c.setAttribute('cx',p.x); c.setAttribute('cy',p.y); } }
   }
 }
-function loop(t){ if (!quieto && vista==='mapa') moverPulsos(t); requestAnimationFrame(loop); }
+function loop(t){ if (vista==='mapa') moverPulsos(t); requestAnimationFrame(loop); }
 /* en pauta: marcado para pauta (o con presupuesto de publicidad) mientras no haya terminado */
 function enPauta(n){
   if (n.contenido){ const cs=campsDe(n); return cs.length ? cs.some(c=>['Activa','Programada',''].includes(c.estado||'')) : n.contenido.pauta==='si'; }
